@@ -14,6 +14,9 @@ function scopeAdminPath(path) {
       path.startsWith("/api/admin/profile")) return path;
   const [pathname, query = ""] = path.split("?", 2);
   const params = new URLSearchParams(query);
+  if (pathname === "/api/admin/results" && params.get("allSchools") === "true") {
+    return path;
+  }
   if (params.has("schoolId")) return path;
   params.set("schoolId", activeSchoolId);
   return `${pathname}?${params.toString()}`;
@@ -62,7 +65,9 @@ export const adminApi = {
   ),
   updateUser: (id, body) => request(`/api/admin/users/${encodeURIComponent(id)}`, { method: "PUT", body }),
   deleteUser: (id) => request(`/api/admin/users/${encodeURIComponent(id)}`, { method: "DELETE" }),
-  classes: () => request("/api/admin/classes"),
+  classes: (schoolId) => request(
+    `/api/admin/classes${schoolId ? `?schoolId=${encodeURIComponent(schoolId)}` : ""}`,
+  ),
   saveClass: (id, body) => request(`/api/admin/classes${id ? `/${encodeURIComponent(id)}` : ""}`, {
     method: id ? "PUT" : "POST", body,
   }),
@@ -73,6 +78,9 @@ export const adminApi = {
   }),
   deleteSubject: (id) => request(`/api/admin/subjects/${encodeURIComponent(id)}`, { method: "DELETE" }),
   exams: () => request("/api/admin/exams"),
+  results: (allSchools = false) => request(
+    `/api/admin/results${allSchools ? "?allSchools=true" : ""}`,
+  ),
   updateExamToken: (id, code) => request(
     `/api/admin/exams/${encodeURIComponent(id)}/token`,
     { method: "PUT", body: { code } },

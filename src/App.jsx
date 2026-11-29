@@ -389,40 +389,6 @@ function BottomNav() {
 }
 
 function ExamTokenDialog({ examId, onClose, onSubmit, token, onTokenChange, error, submitting }) {
-  const [activityWarning, setActivityWarning] = useState(null);
-  useEffect(() => {
-    if (!examId) return undefined;
-    let active = true;
-    let lastReportedAt = 0;
-    const report = async (eventType) => {
-      if (Date.now() - lastReportedAt < 2000) return;
-      lastReportedAt = Date.now();
-      try {
-        const activity = await studentApi.reportExamActivity(examId, { eventType });
-        window.navigator.vibrate?.([180, 80, 180]);
-        if (active) setActivityWarning({ ...activity, eventType });
-      } catch (requestError) {
-        window.navigator.vibrate?.([180, 80, 180]);
-        if (active) setActivityWarning({ eventType, error: requestError.message });
-      }
-    };
-    const onVisibilityChange = () => {
-      if (document.visibilityState === "hidden") report("tab_hidden");
-    };
-    const onBlur = () => report("window_blur");
-    const onKeyDown = (event) => {
-      if (event.key === "PrintScreen") report("print_screen");
-    };
-    document.addEventListener("visibilitychange", onVisibilityChange);
-    window.addEventListener("blur", onBlur);
-    window.addEventListener("keydown", onKeyDown);
-    return () => {
-      active = false;
-      document.removeEventListener("visibilitychange", onVisibilityChange);
-      window.removeEventListener("blur", onBlur);
-      window.removeEventListener("keydown", onKeyDown);
-    };
-  }, [examId]);
   if (!examId) return null;
   return (
     <div className="exam-token-backdrop">
@@ -431,10 +397,6 @@ function ExamTokenDialog({ examId, onClose, onSubmit, token, onTokenChange, erro
         <span className="exam-token-icon"><Icon name="lock" /></span>
         <h2 id="exam-token-title">Masuk Ruang Ujian</h2>
         <p>Masukkan token yang diberikan guru untuk memulai ujian.</p>
-        <ActivityWarning
-          activity={activityWarning}
-          onClose={() => setActivityWarning(null)}
-        />
         <form onSubmit={onSubmit}>
           <label htmlFor="exam-token-input">Token Ujian</label>
           <input

@@ -52,9 +52,6 @@ function useExamActivityMonitor(
     let lastReportedAt = 0;
     let disposed = false;
     let leavingPage = false;
-    let hasEnteredFullscreen = Boolean(
-      document.fullscreenElement ?? document.webkitFullscreenElement,
-    );
     const report = async (eventType, { keepalive = false, notify = true } = {}) => {
       const currentTime = Date.now();
       if (!["app_closed", "page_refresh", "back_navigation"].includes(eventType) &&
@@ -86,38 +83,6 @@ function useExamActivityMonitor(
       if (!leavingPage && document.visibilityState === "hidden") {
         shieldRef.current?.();
         scheduleReport("tab_hidden");
-      }
-    };
-    const onKeyDown = (event) => {
-      if (leavingPage) return;
-      const key = event.key.toLowerCase();
-      const screenshotShortcut = event.key === "PrintScreen" ||
-        ((event.metaKey || event.ctrlKey) && event.shiftKey && ["3", "4", "5"].includes(key));
-      if (screenshotShortcut) {
-        event.preventDefault();
-        report("print_screen");
-        return;
-      }
-      if ((event.altKey && event.key === "ArrowLeft") ||
-          (event.metaKey && key === "[")) {
-        event.preventDefault();
-        report("back_navigation");
-        return;
-      }
-      if (event.key === "F5" || ((event.metaKey || event.ctrlKey) && key === "r")) {
-        event.preventDefault();
-        report("page_refresh");
-      }
-    };
-    const onFullscreenChange = () => {
-      const fullscreenElement = document.fullscreenElement ?? document.webkitFullscreenElement;
-      if (fullscreenElement) {
-        hasEnteredFullscreen = true;
-        return;
-      }
-      if (!leavingPage && hasEnteredFullscreen) {
-        shieldRef.current?.();
-        scheduleReport("fullscreen_exit");
       }
     };
     const scheduleReport = (eventType) => {
@@ -153,9 +118,6 @@ function useExamActivityMonitor(
       report(navigationType === "reload" ? "page_refresh" : "back_navigation");
     }
     document.addEventListener("visibilitychange", onVisibilityChange);
-    document.addEventListener("fullscreenchange", onFullscreenChange);
-    document.addEventListener("webkitfullscreenchange", onFullscreenChange);
-    window.addEventListener("keydown", onKeyDown);
     window.addEventListener("blur", onBlur);
     window.addEventListener("popstate", onBackNavigation);
     window.addEventListener("pagehide", onPageHide);
@@ -163,9 +125,6 @@ function useExamActivityMonitor(
     return () => {
       disposed = true;
       document.removeEventListener("visibilitychange", onVisibilityChange);
-      document.removeEventListener("fullscreenchange", onFullscreenChange);
-      document.removeEventListener("webkitfullscreenchange", onFullscreenChange);
-      window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("blur", onBlur);
       window.removeEventListener("popstate", onBackNavigation);
       window.removeEventListener("pagehide", onPageHide);
@@ -188,8 +147,6 @@ export function ActivityWarning({ activity, onClose, frozen = false, blackout = 
   const eventLabels = {
     tab_hidden: "Perpindahan tab",
     window_blur: "Jendela kehilangan fokus",
-    fullscreen_exit: "Keluar dari layar penuh",
-    print_screen: "Screenshot",
     page_refresh: "Refresh halaman",
     back_navigation: "Kembali ke halaman sebelumnya",
   };
@@ -201,11 +158,9 @@ export function ActivityWarning({ activity, onClose, frozen = false, blackout = 
         ? `Aktivitas ${eventLabels[activity.eventType] ?? "browser"} terdeteksi, tetapi tidak dapat dicatat: ${activity.error}`
         : activity.autoSubmitted
           ? "Anda telah melakukan pelanggaran sebanyak 3 kali. Ujian telah dikumpulkan otomatis."
-          : activity.eventType === "print_screen"
-            ? "Screenshot terdeteksi. Aktivitas ini telah dicatat oleh sistem."
-            : activity.violationCount >= 2
-              ? `Pelanggaran ke-${activity.violationCount} (${eventLabels[activity.eventType] ?? "aktivitas browser"}) telah dicatat. Pelanggaran berikutnya akan mengumpulkan ujian secara otomatis.`
-              : `${eventLabels[activity.eventType] ?? "Aktivitas browser"} tercatat. Deteksi browser bersifat terbatas dan tidak dapat menjamin semua screenshot tertangkap.`}</p>
+          : activity.violationCount >= 2
+            ? `Pelanggaran ke-${activity.violationCount} (${eventLabels[activity.eventType] ?? "aktivitas browser"}) telah dicatat. Pelanggaran berikutnya akan mengumpulkan ujian secara otomatis.`
+            : `${eventLabels[activity.eventType] ?? "Aktivitas browser"} tercatat. Browser hanya dapat mendeteksi sebagian aktivitas di luar halaman ujian.`}</p>
       {activity.violationCount && <strong className="activity-warning-count">Pelanggaran {activity.violationCount} dari 3</strong>}
       {activity.disqualified && !activity.autoSubmitted && <p className="activity-warning-error">Sesi ditandai untuk verifikasi administrator. Akses ke soal telah dihentikan.</p>}
       {frozen && !activity.disqualified && <p className="activity-warning-error">Sesi dibekukan sementara. Jawaban akan dapat dilanjutkan setelah masa pembekuan berakhir.</p>}
@@ -820,8 +775,6 @@ function ProfilePage({ user, onLogout, onProfileUpdated }) {
 function WaitRoomPage({ user, onLogout, onStartExam, startingExamId }) {
   const [exam, setExam] = useState(null);
   const [error, setError] = useState("");
-  const [activityWarning, setActivityWarning] = useState(null);
-  useExamActivityMonitor(exam?.id, null, Boolean(exam), setActivityWarning);
 
   useEffect(() => {
     let active = true;
@@ -836,10 +789,10 @@ function WaitRoomPage({ user, onLogout, onStartExam, startingExamId }) {
   }, []);
 
   const rules = [
-    ["▣", "1. Screenshot dan Rekam Layar", "Browser tidak dapat menjamin semua screenshot atau rekaman layar terdeteksi."],
-    ["▧", "2. Perpindahan Tab dan Fokus", "Perpindahan tab atau jendela yang terdeteksi browser dapat dicatat sebagai aktivitas ujian."],
+    ["▧", "1. Perpindahan Tab dan Fokus", "Perpindahan tab atau jendela yang terdeteksi browser dapat dicatat selama ujian berlangsung."],
+    ["▣", "2. Aktivitas Internal Ujian", "Navigasi soal, daftar soal, dan scroll halaman tidak dihitung sebagai pelanggaran."],
     ["♧", "3. Log Pengawasan", "Aktivitas yang berhasil dikirim akan muncul pada panel administrator sekolah."],
-    ["△", "4. Pemeriksaan Aktivitas", "Aktivitas berulang selama pengerjaan dapat membekukan sesi sementara atau menandainya untuk verifikasi."],
+    ["△", "4. Pemeriksaan Aktivitas", "Aktivitas berulang di luar halaman ujian dapat membekukan sesi sementara atau menandainya untuk verifikasi."],
   ];
   return (
     <TeacherShell
@@ -868,7 +821,6 @@ function WaitRoomPage({ user, onLogout, onStartExam, startingExamId }) {
         </button>
         <p className="start-status">{exam ? "●　Sesi ujian aktif" : "Sesi ujian belum dibuka"}</p>
       </main>
-      <ActivityWarning activity={activityWarning} onClose={() => setActivityWarning(null)} />
     </TeacherShell>
   );
 }
@@ -930,10 +882,7 @@ function ExamPage({ drawer = false, search = "", user, onLogout }) {
   const [submitting, setSubmitting] = useState(false);
   const [confirmSubmit, setConfirmSubmit] = useState(false);
   const [activityWarning, setActivityWarning] = useState(null);
-  const [fullscreenReady, setFullscreenReady] = useState(false);
-  const [fullscreenBypassed, setFullscreenBypassed] = useState(false);
-  const [examViewStarted, setExamViewStarted] = useState(false);
-  const [fullscreenError, setFullscreenError] = useState("");
+  const [questionDrawerOpen, setQuestionDrawerOpen] = useState(drawer);
   const [clock, setClock] = useState(Date.now());
   const saveQueue = useRef(new Map());
   const submissionStarted = useRef(false);
@@ -960,39 +909,8 @@ function ExamPage({ drawer = false, search = "", user, onLogout }) {
     return Promise.allSettled([...saveQueue.current.values()]);
   }
 
-  async function startExamView() {
-    setFullscreenError("");
-    const root = document.documentElement;
-    const requestFullscreen = root.requestFullscreen ?? root.webkitRequestFullscreen;
-    if (typeof requestFullscreen !== "function") {
-      setFullscreenError("Browser ini tidak mendukung mode layar penuh untuk halaman ujian.");
-      return;
-    }
-
-    try {
-      await requestFullscreen.call(root);
-      await new Promise((resolve) => window.requestAnimationFrame(resolve));
-      if (!(document.fullscreenElement ?? document.webkitFullscreenElement)) {
-        setFullscreenError("Browser tidak berhasil mengaktifkan mode layar penuh.");
-        return;
-      }
-      setFullscreenBypassed(false);
-      setExamViewStarted(true);
-      setFullscreenReady(true);
-    } catch (requestError) {
-      setFullscreenError(
-        requestError instanceof Error
-          ? `Mode layar penuh tidak diizinkan: ${requestError.message}`
-          : "Mode layar penuh tidak diizinkan oleh browser.",
-      );
-    }
-  }
-
   function handleExamActivity(activity) {
     hideActivityShield();
-    if (activity.eventType === "fullscreen_exit" && !fullscreenBypassed) {
-      setFullscreenReady(false);
-    }
     if (activity.autoSubmitted && activity.resultId &&
         !autoSubmitNavigationStarted.current) {
       autoSubmitNavigationStarted.current = true;
@@ -1010,7 +928,7 @@ function ExamPage({ drawer = false, search = "", user, onLogout }) {
   useExamActivityMonitor(
     exam?.id,
     attempt?.id,
-    Boolean(exam && attempt && fullscreenReady),
+    Boolean(exam && attempt),
     handleExamActivity,
     currentNumber,
     flushPendingAnswers,
@@ -1118,6 +1036,14 @@ function ExamPage({ drawer = false, search = "", user, onLogout }) {
     window.history.replaceState(null, "", `${window.location.pathname}?${nextParams}`);
   }
 
+  function closeQuestionDrawer() {
+    setQuestionDrawerOpen(false);
+    if (window.location.pathname.endsWith("/daftar-soal")) {
+      const nextParams = new URLSearchParams(window.location.search);
+      window.history.replaceState(null, "", `/ujian/aktif?${nextParams}`);
+    }
+  }
+
   async function saveAnswer(questionId, optionId) {
     if (!exam || !attempt || isFrozen || isDisqualified) return;
     setQuestions((previous) => previous.map((question) => (
@@ -1178,23 +1104,7 @@ function ExamPage({ drawer = false, search = "", user, onLogout }) {
       <main className="exam-taking-content">
         {loading && <section className="question-card"><p className="student-data-message">Memuat soal ujian...</p></section>}
         {error && <section className="question-card"><p className="student-data-message error" role="alert">{error}</p></section>}
-        {!loading && !error && !fullscreenReady && <section className="exam-entry-gate" role="dialog" aria-modal="true" aria-labelledby="exam-entry-title">
-          <span className="exam-entry-gate-icon"><UiIcon name="lock" size={24} /></span>
-          <h2 id="exam-entry-title">{examViewStarted ? "Lanjutkan Ujian" : "Persiapan Ruang Ujian"}</h2>
-          <p>{examViewStarted
-            ? "Layar penuh telah ditutup. Aktifkan kembali untuk melanjutkan ujian."
-            : "Aktifkan layar penuh sebelum mulai. Jika Anda berpindah aplikasi atau tab, layar ujian akan ditutup dan aktivitas dicatat."}</p>
-          {fullscreenError && <p className="exam-entry-gate-error" role="alert">{fullscreenError}</p>}
-          <button type="button" onClick={startExamView}>{examViewStarted ? "Izinkan & Lanjutkan" : "Izinkan & Mulai Ujian"}</button>
-          {fullscreenError && <button className="exam-entry-gate-continue" type="button" onClick={() => {
-            setFullscreenBypassed(true);
-            setExamViewStarted(true);
-            setFullscreenReady(true);
-          }}>
-            Lanjut tanpa layar penuh
-          </button>}
-        </section>}
-        {!loading && !error && fullscreenReady && <>
+        {!loading && !error && <>
           <section className="question-card">
             {currentQuestion && <>
               <header>
@@ -1202,7 +1112,7 @@ function ExamPage({ drawer = false, search = "", user, onLogout }) {
                 <small>dari total {questions.length} Butir Soal</small>
                 <b>Pilihan Ganda</b>
                 <button className="flag-button" type="button">⚐ Tandai Ragu-Ragu</button>
-                <a className="mobile-question-list" href={`/ujian/daftar-soal?examId=${encodeURIComponent(exam.id)}&attemptId=${encodeURIComponent(attempt.id)}`}>▦ Daftar Soal</a>
+                <button className="mobile-question-list" type="button" onClick={() => setQuestionDrawerOpen(true)}>▦ Daftar Soal</button>
               </header>
               <div className="question-prompt"><p>{currentQuestion.prompt}</p></div>
               <div className="answer-options">
@@ -1244,19 +1154,18 @@ function ExamPage({ drawer = false, search = "", user, onLogout }) {
       </main>
       <SiteFooter />
       <div className="mobile-exam-controls">
-        {fullscreenReady && <>
+        {!loading && !error && <>
           <button type="button" disabled={currentNumber <= 1} onClick={() => selectQuestion(currentNumber - 1)}>‹　Sebelumnya</button>
           <button type="button" disabled={currentNumber >= questions.length} onClick={() => selectQuestion(currentNumber + 1)}>Selanjutnya　›</button>
           <button type="button" onClick={() => setConfirmSubmit(true)}>☑ Kumpulkan Jawaban</button>
         </>}
       </div>
-      {drawer && fullscreenReady && <QuestionDrawer
+      {questionDrawerOpen && !loading && !error && <QuestionDrawer
         questions={questions}
         currentNumber={currentNumber}
         onSelect={(number) => selectQuestion(number)}
         onSubmit={() => setConfirmSubmit(true)}
-        examId={exam?.id}
-        attemptId={attempt?.id}
+        onClose={closeQuestionDrawer}
       />}
       {confirmSubmit && (
         <div className="submit-backdrop" role="presentation">
@@ -1282,7 +1191,7 @@ function ExamPage({ drawer = false, search = "", user, onLogout }) {
   );
 }
 
-function QuestionDrawer({ questions, currentNumber, onSelect, onSubmit, examId, attemptId }) {
+function QuestionDrawer({ questions, currentNumber, onSelect, onSubmit, onClose }) {
   return (
     <div className="drawer-backdrop">
       <aside className="question-drawer">
@@ -1290,7 +1199,7 @@ function QuestionDrawer({ questions, currentNumber, onSelect, onSubmit, examId, 
           <UiIcon name="grades" />
           <div><strong>Daftar Nomor Soal</strong><small>Pilih nomor untuk melompat</small></div>
           <b>{questions.length} Butir</b>
-          <a href={`/ujian/aktif?examId=${encodeURIComponent(examId ?? "")}&attemptId=${encodeURIComponent(attemptId ?? "")}`} aria-label="Tutup">×</a>
+          <button type="button" onClick={onClose} aria-label="Tutup">×</button>
         </header>
         <div className="drawer-legend">
           <span>■ Sudah ({questions.filter((question) => question.selectedOptionId).length})</span>
@@ -1313,12 +1222,9 @@ function ResultPage({ user, onLogout, search }) {
   const [result, setResult] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [activityWarning, setActivityWarning] = useState(null);
   const [remedialPending, setRemedialPending] = useState(false);
   const [remedialError, setRemedialError] = useState("");
   const [remedialNotice, setRemedialNotice] = useState("");
-  useExamActivityMonitor(result?.examId, null, Boolean(result?.examId), setActivityWarning);
-
   useEffect(() => {
     let active = true;
     async function loadResult() {
@@ -1446,7 +1352,6 @@ function ResultPage({ user, onLogout, search }) {
           </div>
         </>}
       </main>
-      <ActivityWarning activity={activityWarning} onClose={() => setActivityWarning(null)} />
     </TeacherShell>
   );
 }

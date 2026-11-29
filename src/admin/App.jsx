@@ -1,7 +1,13 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { adminApi, setAdminSchoolId } from "./api.js";
 import PasswordInput from "../PasswordInput.jsx";
 import dashboardLogo from "../icon.png";
+import {
+  exportResultsToExcel,
+  printResultsReport,
+  safeFilePart,
+  sortExamResults,
+} from "../results-export.js";
 import "./styles.css";
 
 const navigation = [
@@ -13,6 +19,7 @@ const navigation = [
   ["Data Kelas", "/kelas", "⌂"],
   ["Data Mata Pelajaran", "/mapel", "▤"],
   ["Data Ujian", "/ujian", "▣"],
+  ["Rekap Nilai", "/nilai", "▤"],
   ["Aktivitas Pengawasan", "/pengawasan", "🛡️"],
   ["Pengaturan", "/pengaturan", "⚙"],
   ["Profil", "/profil", "◉"],
@@ -27,6 +34,7 @@ const pathTitles = {
   "/kelas": "Data Kelas",
   "/mapel": "Data Mata Pelajaran",
   "/ujian": "Data Ujian",
+  "/nilai": "Rekap Nilai",
   "/pengaturan": "Pengaturan",
   "/profil": "Profil Admin",
   "/pengawasan": "Aktivitas Pengawasan",
@@ -793,6 +801,150 @@ function AdminProfile({ user, onProfileUpdated }) {
   </section>;
 }
 
+function ResultsPage({ user, selectedSchoolId, isPlatformAdmin }) {
+  const initialSchool = isPlatformAdmin ? selectedSchoolId : user.schoolId;
+  const [results, setResults] = useState([]);
+  const [schoolOptions, setSchoolOptions] = useState([]);
+  const [classOptions, setClassOptions] = useState([]);
+  const [schoolFilter, setSchoolFilter] = useState(initialSchool || "all");
+  const [classFilter, setClassFilter] = useState("");
+  const [sortOrder, setSortOrder] = useState("name-asc");
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [exportError, setExportError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    Promise.all([adminApi.results(isPlatformAdmin), adminApi.schools()])
+      .then(async ([resultData, schoolData]) => {
+        const classData = await Promise.all(schoolData.schools.map((school) =>
+          adminApi.classes(isPlatformAdmin ? school.id : undefined)));
+        if (!active) return;
+        setResults(resultData.results);
+        setSchoolOptions(schoolData.schools);
+        setClassOptions(classData.flatMap((item, index) => item.classes.map((classItem) => ({
+          ...classItem,
+          schoolId: schoolData.schools[index].id,
+          schoolName: schoolData.schools[index].name,
+        }))));
+      })
+      .catch((requestError) => { if (active) setError(requestError.message); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [isPlatformAdmin]);
+
+  const schoolResults = useMemo(() => results.filter((result) =>
+    schoolFilter === "all" || result.schoolId === schoolFilter), [results, schoolFilter]);
+  const classes = useMemo(() => {
+    return classOptions
+      .filter((classItem) => schoolFilter === "all" || classItem.schoolId === schoolFilter)
+      .map((classItem) => ({
+        ...classItem,
+        value: `${classItem.schoolId}:${classItem.id}`,
+        name: classItem.name,
+      }))
+      .sort((first, second) =>
+        first.name.localeCompare(second.name, "id", { sensitivity: "base" }) ||
+        first.schoolName.localeCompare(second.schoolName, "id", { sensitivity: "base" }));
+  }, [classOptions, schoolFilter]);
+  const visibleResults = useMemo(() => sortExamResults(
+    schoolResults.filter((result) =>
+      !classFilter || `${result.schoolId}:${result.classId}` === classFilter),
+    sortOrder,
+  ), [schoolResults, classFilter, sortOrder]);
+
+  async function exportExcel() {
+    setExportError("");
+    try {
+      const subjects = [...new Set(visibleResults.map((result) => result.subject))];
+      const subject = subjects.length === 1 ? subjects[0] : "Semua-Mapel";
+      const schoolName = schoolFilter === "all"
+        ? "Semua-Sekolah"
+        : schoolOptions.find((school) => school.id === schoolFilter)?.name ?? "Sekolah";
+      const className = classes.find((item) => item.value === classFilter)?.name ?? "Semua-Kelas";
+      await exportResultsToExcel(
+        visibleResults,
+        `Nilai_${safeFilePart(subject)}_${safeFilePart(schoolName)}_${safeFilePart(className)}.xlsx`,
+        { includeSchool: schoolFilter === "all" },
+      );
+    } catch (exportRequestError) {
+      setExportError(exportRequestError.message);
+    }
+  }
+
+  function exportPdf() {
+    setExportError("");
+    try {
+      const schoolName = schoolFilter === "all"
+        ? "Semua Sekolah"
+        : schoolOptions.find((school) => school.id === schoolFilter)?.name ?? "Sekolah";
+      const className = classes.find((item) => item.value === classFilter)?.name ?? "Semua Kelas";
+      printResultsReport({
+        title: "Rekap Nilai Ujian",
+        subtitle: `Sekolah: ${schoolName} · Kelas: ${className} · ${visibleResults.length} hasil`,
+        results: visibleResults,
+        includeSchool: schoolFilter === "all",
+      });
+    } catch (exportRequestError) {
+      setExportError(exportRequestError.message);
+    }
+  }
+
+  return <section className="panel results-export-panel">
+    <div className="toolbar results-toolbar">
+      <div className="results-filters">
+        {isPlatformAdmin && <label>Sekolah<select value={schoolFilter} onChange={(event) => {
+          setSchoolFilter(event.target.value);
+          setClassFilter("");
+        }}>
+          <option value="all">Semua Sekolah</option>
+          {schoolOptions.map((school) => <option key={school.id} value={school.id}>{school.name}</option>)}
+        </select></label>}
+        <label>Kelas<select value={classFilter} onChange={(event) => setClassFilter(event.target.value)}>
+          <option value="">Semua Kelas</option>
+          {classes.map((classItem) => <option key={classItem.value} value={classItem.value}>
+            {classItem.name}{schoolFilter === "all" ? ` · ${classItem.schoolName}` : ""}
+          </option>)}
+        </select></label>
+        <label>Urutkan<select value={sortOrder} onChange={(event) => setSortOrder(event.target.value)}>
+          <option value="name-asc">Nama A-Z</option>
+          <option value="name-desc">Nama Z-A</option>
+          <option value="score-desc">Nilai Tertinggi</option>
+          <option value="score-asc">Nilai Terendah</option>
+          <option value="submitted-asc">Selesai Paling Cepat</option>
+          <option value="submitted-desc">Selesai Paling Akhir</option>
+        </select></label>
+      </div>
+      <div className="results-export-actions">
+        <button className="primary" type="button" onClick={exportExcel} disabled={!visibleResults.length}>📊 Export Excel</button>
+        <button className="secondary" type="button" onClick={exportPdf} disabled={!visibleResults.length}>📄 Export PDF</button>
+      </div>
+    </div>
+    <Alert error={error || exportError} />
+    {loading ? <p className="empty">Memuat hasil ujian...</p> : <div className="table-scroll">
+      <table><thead><tr>
+        <th>Nama Siswa</th>{schoolFilter === "all" && <th>Sekolah</th>}
+        <th>Kelas</th><th>Mata Pelajaran</th><th>Judul Ujian</th><th>Nilai</th>
+        <th>KKM</th><th>Status</th><th>Benar</th><th>Salah</th><th>Kosong</th><th>Waktu Submit</th>
+      </tr></thead><tbody>
+        {visibleResults.map((result) => <tr key={result.resultId}>
+          <td data-label="Nama Siswa">{result.fullName}</td>
+          {schoolFilter === "all" && <td data-label="Sekolah">{result.schoolName}</td>}
+          <td data-label="Kelas">{result.className}</td>
+          <td data-label="Mata Pelajaran">{result.subject}</td>
+          <td data-label="Judul Ujian">{result.examTitle}</td>
+          <td data-label="Nilai">{result.score}</td><td data-label="KKM">{result.kkm}</td>
+          <td data-label="Status">{result.score >= result.kkm ? "Lulus" : "Remedial"}</td>
+          <td data-label="Benar">{result.correctCount}</td><td data-label="Salah">{result.wrongCount}</td>
+          <td data-label="Kosong">{result.unansweredCount}</td>
+          <td data-label="Waktu Submit">{result.submittedAt ? new Date(result.submittedAt).toLocaleString("id-ID") : "—"}</td>
+        </tr>)}
+        {!visibleResults.length && !loading && <tr><td colSpan={schoolFilter === "all" ? 12 : 11}>Belum ada hasil ujian.</td></tr>}
+      </tbody></table>
+    </div>}
+  </section>;
+}
+
 function ActivityPage() {
   const [events, setEvents] = useState([]);
   const [sessions, setSessions] = useState([]);
@@ -973,6 +1125,11 @@ export default function App({ basePath = "", initialUser = null, onLogout: onGlo
   />;
   else if (path === "/mapel") page = <SubjectsPage />;
   else if (path === "/ujian") page = <ExamsPage />;
+  else if (path === "/nilai") page = <ResultsPage
+    user={auth.user}
+    selectedSchoolId={selectedSchoolId}
+    isPlatformAdmin={!auth.user.schoolId}
+  />;
   else if (path === "/pengaturan") page = <SchoolSettings onSchoolUpdated={(school) => setSchools((current) =>
     current.map((item) => item.id === school.id ? school : item),
   )} />;

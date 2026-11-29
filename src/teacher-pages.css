@@ -2084,6 +2084,41 @@
   font-weight: 700;
 }
 
+.teacher-results-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+}
+
+.teacher-results-filters,
+.teacher-results-export {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.teacher-results-filters label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #71808e;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.teacher-results-filters select {
+  min-height: 34px;
+  padding: 6px 32px 6px 10px;
+  border: 1px solid #dfe7ea;
+  border-radius: 7px;
+  background-color: #fff;
+  color: #405262;
+  font: inherit;
+}
+
 .teacher-results-table td a {
   color: #14776c;
   font-weight: 650;

@@ -7,6 +7,12 @@ import {
   mapImportedQuestionsToExamDraft,
   parseImportedQuestions,
 } from "./question-import.js";
+import {
+  exportResultsToExcel,
+  printResultsReport,
+  safeFilePart,
+  sortExamResults,
+} from "./results-export.js";
 import { teacherApi } from "./teacher-api.js";
 import "./teacher-pages.css";
 
@@ -1948,14 +1954,54 @@ function TeacherParticipants({ user }) {
 
 function TeacherResults({ user }) {
   const [report, setReport] = useState(null);
+  const [classes, setClasses] = useState([]);
+  const [selectedClass, setSelectedClass] = useState("");
+  const [sortOrder, setSortOrder] = useState("name-asc");
   const [error, setError] = useState("");
+  const [exportError, setExportError] = useState("");
   useEffect(() => {
     let active = true;
-    teacherApi.getResults()
-      .then((data) => { if (active) setReport(data); })
+    Promise.all([teacherApi.getResults(), teacherApi.getClasses()])
+      .then(([data, classData]) => {
+        if (!active) return;
+        setReport(data);
+        setClasses(classData.classes);
+      })
       .catch((requestError) => { if (active) setError(requestError.message); });
     return () => { active = false; };
   }, []);
+  const visibleResults = useMemo(() => {
+    return sortExamResults((report?.results ?? [])
+      .filter((result) => !selectedClass || result.className === selectedClass), sortOrder);
+  }, [report, selectedClass, sortOrder]);
+
+  async function exportExcel() {
+    setExportError("");
+    try {
+      const subjects = [...new Set(visibleResults.map((result) => result.subject))];
+      const subject = subjects.length === 1 ? subjects[0] : "Semua-Mapel";
+      const className = selectedClass || "Semua-Kelas";
+      await exportResultsToExcel(
+        visibleResults,
+        `Nilai_${safeFilePart(subject)}_${safeFilePart(className)}.xlsx`,
+      );
+    } catch (exportRequestError) {
+      setExportError(exportRequestError.message);
+    }
+  }
+
+  function exportPdf() {
+    setExportError("");
+    try {
+      printResultsReport({
+        title: "Laporan Hasil Ujian",
+        subtitle: `Kelas: ${selectedClass || "Semua Kelas"} · ${visibleResults.length} hasil`,
+        results: visibleResults,
+      });
+    } catch (exportRequestError) {
+      setExportError(exportRequestError.message);
+    }
+  }
   return <TeacherShell active="Hasil Ujian" user={user}>
     <PageTitle eyebrow="LAPORAN HASIL UJIAN" title="Hasil Ujian" description="Pantau nilai dan ketuntasan ujian Kimia di sekolah Anda." />
     {error && <div className="teacher-alert error" role="alert">{error}</div>}
@@ -1967,9 +2013,24 @@ function TeacherResults({ user }) {
         ["Jumlah peserta", report.summary.participants, "students"],
         ["Ketuntasan", `${report.summary.passRate}%`, "school"],
       ].map(([label, value, icon]) => <article className="teacher-stat-card" key={label}><span className={`teacher-stat-icon ${icon}`}><TeacherIcon name={icon} /></span><div><small>{label}</small><strong>{value}</strong></div></article>)}</div>
-      <section className="teacher-panel teacher-results-table"><div className="teacher-panel-heading"><div><span>{report.summary.submissions} HASIL</span><h2>Nilai Peserta</h2></div></div><div className="teacher-table-scroll"><table><thead><tr><th>Nama Siswa</th><th>Paket Ujian</th><th>Kelas</th><th>Nilai</th><th>Benar</th><th>Salah</th><th>Kosong</th><th>Status Lulus</th></tr></thead><tbody>
-        {report.results.map((result) => <tr key={`${result.examId}-${result.fullName}`}><td data-label="Nama Siswa">{result.fullName}</td><td data-label="Paket Ujian"><a href={`/guru/ujian/${result.examId}/analisis`}>{result.examTitle}</a></td><td data-label="Kelas">{result.className}</td><td data-label="Nilai">{result.score}</td><td data-label="Benar">{result.correctCount}</td><td data-label="Salah">{result.wrongCount}</td><td data-label="Kosong">{result.unansweredCount}</td><td data-label="Status Lulus"><span className={`teacher-result-status ${result.passed ? "passed" : "failed"}`}>{result.passed ? "Lulus" : "Belum tuntas"}</span></td></tr>)}
-        {!report.results.length && <tr><td colSpan="8">Belum ada hasil ujian.</td></tr>}
+      <section className="teacher-panel teacher-results-table"><div className="teacher-panel-heading"><div><span>{visibleResults.length} HASIL</span><h2>Nilai Peserta</h2></div><div className="teacher-results-controls"><div className="teacher-results-filters">
+        <label>Kelas<select value={selectedClass} onChange={(event) => setSelectedClass(event.target.value)}>
+          <option value="">Semua Kelas</option>
+          {classes.map((classItem) => <option key={classItem.id} value={classItem.name}>{classItem.name}</option>)}
+        </select></label>
+        <label>Urutkan<select value={sortOrder} onChange={(event) => setSortOrder(event.target.value)}>
+          <option value="name-asc">Nama A-Z</option>
+          <option value="name-desc">Nama Z-A</option>
+          <option value="score-desc">Nilai Tertinggi</option>
+          <option value="score-asc">Nilai Terendah</option>
+          <option value="submitted-asc">Selesai Paling Cepat</option>
+          <option value="submitted-desc">Selesai Paling Akhir</option>
+        </select></label>
+      </div><div className="teacher-results-export"><button className="teacher-secondary-button" type="button" onClick={exportExcel} disabled={!visibleResults.length}>📊 Export Excel</button><button className="teacher-secondary-button" type="button" onClick={exportPdf} disabled={!visibleResults.length}>📄 Export PDF</button></div></div></div>
+      {exportError && <p className="teacher-alert error" role="alert">{exportError}</p>}
+      <div className="teacher-table-scroll"><table><thead><tr><th>Nama Siswa</th><th>Paket Ujian</th><th>Kelas</th><th>Nilai</th><th>Benar</th><th>Salah</th><th>Kosong</th><th>Status Lulus</th></tr></thead><tbody>
+        {visibleResults.map((result) => <tr key={result.resultId}><td data-label="Nama Siswa">{result.fullName}</td><td data-label="Paket Ujian"><a href={`/guru/ujian/${result.examId}/analisis`}>{result.examTitle}</a></td><td data-label="Kelas">{result.className}</td><td data-label="Nilai">{result.score}</td><td data-label="Benar">{result.correctCount}</td><td data-label="Salah">{result.wrongCount}</td><td data-label="Kosong">{result.unansweredCount}</td><td data-label="Status Lulus"><span className={`teacher-result-status ${result.passed ? "passed" : "failed"}`}>{result.passed ? "Lulus" : "Belum tuntas"}</span></td></tr>)}
+        {!visibleResults.length && <tr><td colSpan="8">Belum ada hasil ujian.</td></tr>}
       </tbody></table></div></section>
     </>}
   </TeacherShell>;

@@ -49,26 +49,21 @@ internet stabil dan periksa indikator penyimpanan sebelum mengumpulkan.
 
 ### Tata tertib dan pemantauan browser
 
-Saat memasukkan token maupun mengerjakan ujian, tetap berada di halaman portal
-dan hindari berpindah tab atau jendela. Perpindahan tab, hilangnya fokus jendela,
-keluar dari layar penuh, atau tombol `PrintScreen` tertentu dapat tercatat. Saat
-browser mendeteksi aktivitas, portal menampilkan peringatan dengan latar gelap;
-perangkat yang mendukung getaran browser dapat bergetar. Aktivitas berulang saat
-ujian berlangsung dapat membekukan sesi sementara. Pada pelanggaran ketiga
-selama ujian, percobaan akan dikumpulkan otomatis dan dinilai dari jawaban yang
-berhasil tersimpan. Jika guru menyembunyikan nilai, hasil tetap tersimpan tetapi
-skor tidak ditampilkan kepada siswa.
+Selama ujian berlangsung, tetap berada di halaman ujian dan hindari membuka tab
+lain, berpindah aplikasi, atau membuka website lain. Menutup atau meninggalkan
+halaman ujian, berpindah tab/aplikasi, dan hilangnya fokus browser dapat tercatat.
+Membuka daftar soal, berpindah nomor, menggunakan tombol **Sebelumnya** atau
+**Selanjutnya**, menandai soal ragu-ragu, membuka panel navigasi, dan menggulir
+halaman tidak dihitung sebagai pelanggaran. Layar penuh tidak diwajibkan.
 
-Aktivitas sebelum ujian dimulai, misalnya saat memasukkan token, dapat tercatat
-tanpa nomor soal karena belum ada soal yang dikerjakan. Hitungan pelanggaran
-untuk pengumpulan otomatis dimulai saat percobaan ujian aktif.
-
-Pemantauan browser bersifat terbatas dan tidak dapat menjamin semua screenshot
-atau rekaman layar terdeteksi. Screenshot yang diambil langsung melalui tombol
-fisik atau fitur sistem operasi mungkin tidak memberi sinyal apa pun ke situs.
-Situs juga tidak dapat memaksa layar gelap atau getaran pada semua perangkat.
-Jika sesi dibekukan atau soal tidak dapat dibuka, baca pemberitahuan di layar dan
-hubungi guru atau administrator sekolah.
+Saat browser mendeteksi aktivitas di luar halaman ujian, portal menampilkan
+peringatan dengan latar gelap; perangkat yang mendukung getaran browser dapat
+bergetar. Aktivitas berulang dapat membekukan sesi sementara. Pada pelanggaran
+ketiga selama ujian, percobaan akan dikumpulkan otomatis dan dinilai dari jawaban
+yang berhasil tersimpan. Deteksi browser bersifat terbatas dan tidak dapat
+menjamin semua perpindahan aplikasi terdeteksi. Jika sesi dibekukan atau soal
+tidak dapat dibuka, baca pemberitahuan di layar dan hubungi guru atau
+administrator sekolah.
 
 ## 4. Melihat hasil dan nilai
 
