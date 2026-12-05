@@ -1,7 +1,32 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { strFromU8, unzipSync } from "fflate";
-import { createResultsWorkbook, sortExamResults } from "./results-export.js";
+import {
+  createActivityWorkbook,
+  createResultsWorkbook,
+  sortExamResults,
+} from "./results-export.js";
+
+test("exports activity events with active question and auto-submission status", () => {
+  const workbook = unzipSync(createActivityWorkbook([{
+    studentName: "Leon Raffael",
+    className: "XI F 1",
+    examTitle: "Ujian Kimia",
+    activityLabel: "Beralih tab",
+    questionNumber: 9,
+    questionPrompt: "Berapa hasil reaksi tersebut?",
+    occurredAt: "2026-12-05T01:20:01.000Z",
+    autoSubmitted: true,
+  }]));
+  const sheet = strFromU8(workbook["xl/worksheets/sheet1.xml"]);
+
+  assert.match(sheet, /<t xml:space="preserve">Nama Siswa<\/t>/);
+  assert.match(sheet, /<t xml:space="preserve">Leon Raffael<\/t>/);
+  assert.match(sheet, /<t xml:space="preserve">XI F 1<\/t>/);
+  assert.match(sheet, /<t xml:space="preserve">Soal 9<\/t>/);
+  assert.match(sheet, /<t xml:space="preserve">Berapa hasil reaksi tersebut\?<\/t>/);
+  assert.match(sheet, /<t xml:space="preserve">Ujian dikumpulkan otomatis<\/t>/);
+});
 
 test("exports submitted results and per-class ranking sheets as an XLSX archive", () => {
   const workbook = unzipSync(createResultsWorkbook([{

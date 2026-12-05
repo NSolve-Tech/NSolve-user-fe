@@ -3,6 +3,7 @@ import { adminApi, setAdminSchoolId } from "./api.js";
 import PasswordInput from "../PasswordInput.jsx";
 import dashboardLogo from "../icon.png";
 import {
+  exportActivityToExcel,
   exportResultsToExcel,
   printResultsReport,
   safeFilePart,
@@ -946,68 +947,297 @@ function ResultsPage({ user, selectedSchoolId, isPlatformAdmin }) {
 }
 
 function ActivityPage() {
+  const [exams, setExams] = useState([]);
+  const [classes, setClasses] = useState([]);
   const [events, setEvents] = useState([]);
   const [sessions, setSessions] = useState([]);
+  const [selectedExam, setSelectedExam] = useState(null);
+  const [classFilter, setClassFilter] = useState("");
+  const [expandedStudents, setExpandedStudents] = useState({});
+  const [hasMore, setHasMore] = useState(false);
+  const [nextOffset, setNextOffset] = useState(0);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [exportError, setExportError] = useState("");
+  const eventLabels = {
+    tab_hidden: "Beralih tab",
+    window_blur: "Jendela kehilangan fokus",
+    app_closed: "Halaman ujian ditutup",
+    page_refresh: "Halaman ujian dimuat ulang",
+    back_navigation: "Keluar dari halaman ujian",
+  };
+
   useEffect(() => {
     let active = true;
-    async function poll() {
+    let timer;
+    async function loadOverview() {
       try {
-        const { events: values, sessions: activeSessions = [] } = await adminApi.activity();
+        const [examData, classData, activityData] = await Promise.all([
+          adminApi.exams(),
+          adminApi.classes(),
+          adminApi.activity({ overviewOnly: true }),
+        ]);
         if (active) {
-          setEvents(values);
-          setSessions(activeSessions);
+          setExams(examData.exams);
+          setClasses(classData.classes);
+          setSessions(activityData.sessions ?? []);
           setError("");
         }
-      } catch (requestError) { if (active) setError(requestError.message); }
-      if (active) window.setTimeout(poll, 15_000);
+      } catch (requestError) {
+        if (active) setError(requestError.message);
+      } finally {
+        if (active) setLoading(false);
+      }
+      if (active) timer = window.setTimeout(refreshSessions, 15_000);
     }
-    poll();
-    return () => { active = false; };
+    async function refreshSessions() {
+      try {
+        const { sessions: activeSessions = [] } = await adminApi.activity({ overviewOnly: true });
+        if (active) setSessions(activeSessions);
+      } catch (requestError) {
+        if (active) setError(requestError.message);
+      }
+      if (active) timer = window.setTimeout(refreshSessions, 15_000);
+    }
+    loadOverview();
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
   }, []);
-  const eventLabels = {
-    tab_hidden: "Beralih dari halaman ujian",
-    window_blur: "Jendela ujian kehilangan fokus",
-    fullscreen_exit: "Keluar dari mode layar penuh",
-    print_screen: "Screenshot terdeteksi",
-    app_closed: "Keluar atau menutup halaman ujian",
-    page_refresh: "Refresh halaman ujian",
-    back_navigation: "Kembali ke halaman sebelumnya",
-  };
+
+  useEffect(() => {
+    if (!selectedExam) return undefined;
+    let active = true;
+    setEvents([]);
+    setHasMore(false);
+    setNextOffset(0);
+    setError("");
+    setExpandedStudents({});
+    setClassFilter("");
+    setLoading(true);
+    adminApi.activity({ examId: selectedExam.id, limit: 1000 })
+      .then(({ events: values, hasMore: more }) => {
+        if (active) {
+          setEvents(values);
+          setHasMore(more);
+          setNextOffset(values.length);
+        }
+      })
+      .catch((requestError) => { if (active) setError(requestError.message); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [selectedExam]);
+
+  const visibleEvents = useMemo(() => events.filter((event) =>
+    !classFilter || event.className === classFilter), [events, classFilter]);
+  const students = useMemo(() => {
+    const groups = new Map();
+    for (const event of visibleEvents) {
+      const key = event.studentId;
+      const group = groups.get(key) ?? [];
+      group.push(event);
+      groups.set(key, group);
+    }
+    return [...groups.entries()].map(([studentId, studentEvents]) => ({
+      studentId,
+      events: studentEvents.sort((first, second) =>
+        Date.parse(second.occurredAt) - Date.parse(first.occurredAt)),
+    })).sort((first, second) =>
+      first.events[0].studentName.localeCompare(second.events[0].studentName, "id", { sensitivity: "base" }));
+  }, [visibleEvents]);
+
+  async function loadMore() {
+    if (!selectedExam || loadingMore) return;
+    setLoadingMore(true);
+    setError("");
+    try {
+      const { events: nextEvents, hasMore: more } = await adminApi.activity({
+        examId: selectedExam.id,
+        offset: nextOffset,
+        limit: 1000,
+      });
+      setEvents((current) => [...current, ...nextEvents]);
+      setHasMore(more);
+      setNextOffset(nextOffset + nextEvents.length);
+    } catch (requestError) {
+      setError(requestError.message);
+    } finally {
+      setLoadingMore(false);
+    }
+  }
+
+  async function exportExcel() {
+    setExportError("");
+    try {
+      await exportActivityToExcel(
+        visibleEvents.map((event) => ({
+          ...event,
+          activityLabel: eventLabels[event.eventType] ?? event.eventType,
+        })),
+        `Aktivitas_Pengawasan_${safeFilePart(classFilter || "Semua-Peserta")}.xlsx`,
+      );
+    } catch (exportRequestError) {
+      setExportError(exportRequestError.message);
+    }
+  }
+
+  async function deleteEvent(event) {
+    if (!window.confirm(
+      `Hapus aktivitas ${eventLabels[event.eventType] ?? event.eventType} milik ${event.studentName}? Log akan dihapus, tetapi status ujian tidak diubah.`,
+    )) return;
+    try {
+      await adminApi.deleteActivity(event.id);
+      setEvents((current) => current.filter((item) => item.id !== event.id));
+      setNextOffset((current) => Math.max(0, current - 1));
+      setNotice("Aktivitas berhasil dihapus.");
+      setError("");
+    } catch (requestError) { setError(requestError.message); }
+  }
+
+  async function deleteStudentActivities(studentId, studentName) {
+    if (!window.confirm(
+      `Hapus seluruh aktivitas ${studentName} untuk ujian ini? Status ujian tidak diubah.`,
+    )) return;
+    try {
+      await adminApi.deleteExamActivity(selectedExam.id, studentId);
+      const deletedCount = events.filter((event) => event.studentId === studentId).length;
+      setEvents((current) => current.filter((event) => event.studentId !== studentId));
+      setNextOffset((current) => Math.max(0, current - deletedCount));
+      setNotice(`Aktivitas ${studentName} berhasil dihapus.`);
+      setError("");
+    } catch (requestError) { setError(requestError.message); }
+  }
+
+  async function deleteExamActivities() {
+    if (!window.confirm(
+      `Hapus seluruh aktivitas ujian "${selectedExam.title}"? Status dan hasil ujian tidak diubah.`,
+    )) return;
+    try {
+      await adminApi.deleteExamActivity(selectedExam.id);
+      setEvents([]);
+      setHasMore(false);
+      setNextOffset(0);
+      setNotice("Seluruh aktivitas ujian berhasil dihapus.");
+      setError("");
+    } catch (requestError) { setError(requestError.message); }
+  }
+
+  if (!selectedExam) {
+    return <section className="panel activity-exams-panel">
+      <div className="panel-heading"><div><span>PEMANTAUAN AKTIVITAS</span><h2>Pilih Ujian</h2></div></div>
+      <Alert error={error} />
+      {loading ? <p className="empty">Memuat daftar ujian...</p> : exams.length ? (
+        <div className="activity-exam-grid">
+          {exams.map((exam) => <button
+            className="activity-exam-card"
+            key={exam.id}
+            type="button"
+            onClick={() => { setSelectedExam(exam); setNotice(""); setExportError(""); }}
+          >
+            <span className="activity-exam-icon">▣</span>
+            <strong>{exam.title}</strong>
+            <span>{exam.subject} · {exam.classes.join(", ") || "Belum ada kelas"}</span>
+            <small>{exam.teacherName || "Guru belum ditentukan"} · {exam.questionCount} soal</small>
+          </button>)}
+        </div>
+      ) : <p className="empty">Belum ada ujian di sekolah ini.</p>}
+    </section>;
+  }
+
+  const examSessions = sessions.filter((session) => session.examId === selectedExam.id);
   return <>
+    <section className="panel activity-detail-header">
+      <button className="secondary" type="button" onClick={() => { setSelectedExam(null); setNotice(""); }}>
+        ← Daftar Ujian
+      </button>
+      <div><span>DETAIL AKTIVITAS UJIAN</span><h2>{selectedExam.title}</h2><p>{selectedExam.subject} · {selectedExam.classes.join(", ") || "Semua kelas"}</p></div>
+      <button className="secondary activity-delete-exam" type="button" onClick={deleteExamActivities}>
+        Hapus Aktivitas Ujian
+      </button>
+    </section>
     <section className="panel table-panel">
       <div className="panel-heading"><div><span>SESI AKTIF</span><h2>Sesi Ujian Berlangsung</h2></div></div>
-      <Alert error={error} />
-      <div className="table-scroll"><table><thead><tr><th>Siswa</th><th>Kelas</th><th>Ujian</th><th>Mulai</th><th>Status Sesi</th><th>Soal di Aktivitas Terakhir</th><th>Pelanggaran</th></tr></thead><tbody>
-        {sessions.map((session) => {
+      <div className="table-scroll"><table><thead><tr><th>Siswa</th><th>Kelas</th><th>Mulai</th><th>Status Sesi</th><th>Soal Terakhir</th><th>Pelanggaran</th></tr></thead><tbody>
+        {examSessions.map((session) => {
           const frozen = session.lockedUntil && Date.parse(session.lockedUntil) > Date.now();
           const status = session.disqualifiedAt ? "Perlu verifikasi"
             : frozen ? "Dibekukan sementara"
               : session.lastEventType === "app_closed" ? "Halaman ujian ditutup"
                 : "Sedang mengerjakan";
           return <tr key={session.attemptId}>
-            <td data-label="Siswa">{session.studentName}</td><td data-label="Kelas">{session.className ?? "—"}</td>
-            <td data-label="Ujian">{session.examTitle}</td><td data-label="Mulai">{new Date(session.startedAt).toLocaleString("id-ID")}</td>
-            <td data-label="Status Sesi">{status}{session.lastEventType ? ` · ${eventLabels[session.lastEventType] ?? session.lastEventType} (${new Date(session.lastEventAt).toLocaleString("id-ID")})` : ""}</td>
-            <td data-label="Soal di Aktivitas Terakhir">{session.lastQuestionNumber ? `Soal ${session.lastQuestionNumber}` : "—"}</td>
-            <td data-label="Pelanggaran">{session.violationCount}</td>
+            <td>{session.studentName}</td><td>{session.className ?? "—"}</td>
+            <td>{new Date(session.startedAt).toLocaleString("id-ID")}</td>
+            <td>{status}{session.lastEventType ? ` · ${eventLabels[session.lastEventType] ?? session.lastEventType}` : ""}</td>
+            <td>{session.lastQuestionNumber ? `Soal ${session.lastQuestionNumber}` : "—"}</td>
+            <td>{session.violationCount}</td>
           </tr>;
         })}
-        {!sessions.length && !error && <tr><td colSpan="7">Tidak ada sesi ujian yang sedang berlangsung.</td></tr>}
+        {!examSessions.length && <tr><td colSpan="6">Tidak ada sesi ujian yang sedang berlangsung.</td></tr>}
       </tbody></table></div>
     </section>
-    <section className="panel table-panel">
-      <div className="panel-heading"><div><span>PEMANTAUAN AKTIVITAS</span><h2>Notifikasi Pelanggaran</h2></div></div>
-      <div className="table-scroll"><table><thead><tr><th>Siswa</th><th>Kelas</th><th>Ujian</th><th>Aktivitas</th><th>Soal saat Aktivitas</th><th>Pelanggaran</th><th>Waktu</th></tr></thead><tbody>
-        {events.map((event) => <tr key={event.id}>
-          <td data-label="Siswa">{event.studentName}</td><td data-label="Kelas">{event.className ?? "—"}</td><td data-label="Ujian">{event.examTitle}</td>
-          <td data-label="Aktivitas">{eventLabels[event.eventType] ?? event.eventType}{event.autoSubmitted ? " · Ujian dikumpulkan otomatis" : ""}</td>
-          <td data-label="Soal saat Aktivitas">{event.questionNumber ? `Soal ${event.questionNumber}` : event.attemptId ? "—" : "Sebelum ujian"}</td>
-          <td data-label="Pelanggaran">{event.attemptId ? `${event.violationNumber} dari 3` : `Praujian · ${event.violationNumber}`}</td>
-          <td data-label="Waktu">{new Date(event.occurredAt).toLocaleString("id-ID")}</td>
-        </tr>)}
-        {!events.length && !error && <tr><td colSpan="7">Belum ada aktivitas yang dilaporkan.</td></tr>}
-      </tbody></table></div>
+    <section className="panel activity-students-panel">
+      <div className="panel-heading">
+        <div><span>{visibleEvents.length} AKTIVITAS · {students.length} SISWA</span><h2>Aktivitas Peserta</h2></div>
+        <div className="activity-controls">
+          <label>Kelas<select value={classFilter} onChange={(event) => setClassFilter(event.target.value)}>
+            <option value="">Semua Kelas</option>
+            {classes.filter((classItem) => selectedExam.classes.includes(classItem.name))
+              .map((classItem) => <option key={classItem.id} value={classItem.name}>{classItem.name}</option>)}
+          </select></label>
+          <button className="primary" type="button" onClick={exportExcel} disabled={!visibleEvents.length}>📊 Export Excel</button>
+        </div>
+      </div>
+      <Alert error={error || exportError} notice={notice} />
+      {loading ? <p className="empty">Memuat aktivitas ujian...</p> : students.length ? (
+        <div className="activity-student-list">
+          {students.map(({ studentId, events: studentEvents }) => {
+            const latest = studentEvents[0];
+            const activityNames = [...new Set(studentEvents.map((event) =>
+              eventLabels[event.eventType] ?? event.eventType))];
+            const expanded = Boolean(expandedStudents[studentId]);
+            return <article className="activity-student-card" key={studentId}>
+              <div className="activity-student-summary">
+                <button type="button" onClick={() => setExpandedStudents((current) => ({
+                  ...current,
+                  [studentId]: !current[studentId],
+                }))}>
+                  <strong>{latest.studentName}</strong>
+                  <span>{latest.className ?? "Kelas tidak diketahui"}</span>
+                  <span><b>Jumlah Pelanggaran:</b> {studentEvents.length}</span>
+                  <span><b>Aktivitas:</b> {activityNames.join(" · ")}</span>
+                  <span><b>Waktu Terakhir:</b> {new Date(latest.occurredAt).toLocaleTimeString("id-ID", { hour12: false })}</span>
+                  <span><b>Status:</b> {studentEvents.some((event) => event.autoSubmitted) ? "Ujian dikumpulkan otomatis" : "Aktivitas tercatat"}</span>
+                </button>
+                <div className="activity-student-actions">
+                  <span>{expanded ? "Tutup detail" : "Lihat detail"}</span>
+                  <button className="secondary" type="button" onClick={() => deleteStudentActivities(studentId, latest.studentName)}>
+                    Hapus Aktivitas Siswa
+                  </button>
+                </div>
+              </div>
+              {expanded && <ol className="activity-event-list">
+                {[...studentEvents].reverse().map((event) => <li key={event.id}>
+                  <div>
+                    <strong>Pelanggaran {event.violationNumber}</strong>
+                    <span>{new Date(event.occurredAt).toLocaleTimeString("id-ID", { hour12: false })}</span>
+                    <span>{eventLabels[event.eventType] ?? event.eventType}</span>
+                    <span>{event.questionNumber ? `Soal aktif: ${event.questionNumber}` : "Soal aktif tidak tersedia"}</span>
+                    {event.questionPrompt && <span>Soal: {event.questionPrompt}</span>}
+                    {event.autoSubmitted && <b>Ujian dikumpulkan otomatis</b>}
+                  </div>
+                  <button className="secondary" type="button" onClick={() => deleteEvent(event)}>Hapus Aktivitas</button>
+                </li>)}
+              </ol>}
+            </article>;
+          })}
+        </div>
+      ) : <p className="empty">Belum ada aktivitas untuk kelas ini.</p>}
+      {hasMore && !loading && <button className="secondary activity-load-more" type="button" onClick={loadMore} disabled={loadingMore}>
+        {loadingMore ? "Memuat..." : "Muat 1.000 Aktivitas Berikutnya"}
+      </button>}
     </section>
   </>;
 }

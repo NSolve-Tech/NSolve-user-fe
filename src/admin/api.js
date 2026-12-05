@@ -88,5 +88,20 @@ export const adminApi = {
   school: () => request("/api/admin/school"),
   updateSchool: (body) => request("/api/admin/school", { method: "PUT", body }),
   updateProfile: (body) => request("/api/admin/profile", { method: "PUT", body }),
-  activity: () => request("/api/admin/exam-activity"),
+  activity: ({ examId, offset = 0, limit = 1000, overviewOnly = false } = {}) => {
+    const params = new URLSearchParams({ offset: String(offset), limit: String(limit) });
+    if (examId) params.set("examId", examId);
+    if (overviewOnly) params.set("overviewOnly", "true");
+    return request(`/api/admin/exam-activity?${params}`);
+  },
+  deleteActivity: (eventId) => request(
+    `/api/admin/exam-activity/${encodeURIComponent(eventId)}`, { method: "DELETE" },
+  ),
+  deleteExamActivity: (examId, studentId) => {
+    const query = studentId ? `?studentId=${encodeURIComponent(studentId)}` : "";
+    return request(
+      `/api/admin/exams/${encodeURIComponent(examId)}/activity${query}`,
+      { method: "DELETE" },
+    );
+  },
 };

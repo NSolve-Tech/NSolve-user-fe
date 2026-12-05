@@ -34,19 +34,22 @@ function useExamActivityMonitor(
   enabled,
   onViolation,
   questionNumber,
+  questionId,
   beforeReport,
   onShield,
 ) {
   const callbackRef = useRef(onViolation);
   const questionNumberRef = useRef(questionNumber);
+  const questionIdRef = useRef(questionId);
   const beforeReportRef = useRef(beforeReport);
   const shieldRef = useRef(onShield);
   useEffect(() => { callbackRef.current = onViolation; }, [onViolation]);
   useEffect(() => {
     questionNumberRef.current = questionNumber;
+    questionIdRef.current = questionId;
     beforeReportRef.current = beforeReport;
     shieldRef.current = onShield;
-  }, [beforeReport, onShield, questionNumber]);
+  }, [beforeReport, onShield, questionId, questionNumber]);
   useEffect(() => {
     if (!enabled || !examId) return undefined;
     let lastReportedAt = 0;
@@ -65,6 +68,9 @@ function useExamActivityMonitor(
           ...(attemptId ? { attemptId } : {}),
           ...(attemptId && currentQuestionNumber
             ? { questionNumber: currentQuestionNumber }
+            : {}),
+          ...(attemptId && questionIdRef.current
+            ? { questionId: questionIdRef.current }
             : {}),
           eventType,
         }, keepalive ? { keepalive: true } : undefined);
@@ -772,59 +778,6 @@ function ProfilePage({ user, onLogout, onProfileUpdated }) {
   </TeacherShell>;
 }
 
-function WaitRoomPage({ user, onLogout, onStartExam, startingExamId }) {
-  const [exam, setExam] = useState(null);
-  const [error, setError] = useState("");
-
-  useEffect(() => {
-    let active = true;
-    studentApi.getExams()
-      .then(({ exams }) => {
-        if (active) setExam(exams.find((item) => item.status === "active" && item.canStart) ?? null);
-      })
-      .catch((requestError) => {
-        if (active) setError(requestError.message);
-      });
-    return () => { active = false; };
-  }, []);
-
-  const rules = [
-    ["▧", "1. Perpindahan Tab dan Fokus", "Perpindahan tab atau jendela yang terdeteksi browser dapat dicatat selama ujian berlangsung."],
-    ["▣", "2. Aktivitas Internal Ujian", "Navigasi soal, daftar soal, dan scroll halaman tidak dihitung sebagai pelanggaran."],
-    ["♧", "3. Log Pengawasan", "Aktivitas yang berhasil dikirim akan muncul pada panel administrator sekolah."],
-    ["△", "4. Pemeriksaan Aktivitas", "Aktivitas berulang di luar halaman ujian dapat membekukan sesi sementara atau menandainya untuk verifikasi."],
-  ];
-  return (
-    <TeacherShell
-      active="Ujian Siswa"
-      user={user}
-      onLogout={onLogout}
-      navigation={studentNavigation}
-      workspaceLabel="PORTAL SISWA"
-      roleDescription="Siswa"
-    >
-      <main className="waiting-content">
-        <section className="waiting-card">
-          <span className="waiting-label">◉ Ruang Tunggu CBT</span>
-          <h1>{exam?.title ?? "Ruang Ujian"}</h1>
-          <p>{exam?.description ?? "Ujian yang tersedia untuk akun Anda."}</p>
-          {exam && <div className="waiting-meta"><span>♙ {exam.teacherName}</span><span>▣ {new Date(exam.opensAt).toLocaleString("id-ID")}</span><span>◫ {exam.durationMinutes} Menit</span><span>▣ {exam.questionCount} Butir Soal</span></div>}
-          {error && <p className="student-data-message error" role="alert">{error}</p>}
-          {!exam && !error && <p className="student-data-message">Tidak ada ujian aktif saat ini.</p>}
-        </section>
-        <section className="countdown-card"><h2>◷ STATUS SESI UJIAN</h2><div><span><b>{exam ? "AKTIF" : "BELUM AKTIF"}</b><small>STATUS</small></span></div><p>ⓘ Jawaban akan tersimpan otomatis selama ujian berlangsung.</p></section>
-        <div className="device-checks"><span>✓ Akun Terverifikasi</span><span>▤ Periksa Jaringan</span><span>◉ Pantauan Browser Best-Effort</span><span>▣ Perangkat Siap</span></div>
-        <section className="integrity-card"><header><span>◈</span><div><strong>Pengawasan &amp; Integritas Ujian</strong><small>Pemantauan browser bersifat best-effort; screenshot sistem operasi tidak selalu dapat dideteksi.</small></div><button>Tata Tertib</button></header><div className="integrity-rules">{rules.map(([icon, title, text]) => <article key={title}><b>{icon}　{title}</b><p>{text}</p></article>)}</div></section>
-        <button className="start-exam-button" disabled={!exam || startingExamId === exam?.id} onClick={() => exam && onStartExam(exam.id)}>
-          {startingExamId === exam?.id ? "Membuka ujian..." : "Mulai Kerjakan Ujian Sekarang"}
-          <UiIcon name="arrow" />
-        </button>
-        <p className="start-status">{exam ? "●　Sesi ujian aktif" : "Sesi ujian belum dibuka"}</p>
-      </main>
-    </TeacherShell>
-  );
-}
-
 function QuestionGrid({
   compact = false,
   mode = "active",
@@ -925,16 +878,6 @@ function ExamPage({ drawer = false, search = "", user, onLogout }) {
     setActivityWarning(activity);
   }
 
-  useExamActivityMonitor(
-    exam?.id,
-    attempt?.id,
-    Boolean(exam && attempt),
-    handleExamActivity,
-    currentNumber,
-    flushPendingAnswers,
-    showActivityShield,
-  );
-
   useEffect(() => {
     let active = true;
     async function loadExam() {
@@ -1001,6 +944,16 @@ function ExamPage({ drawer = false, search = "", user, onLogout }) {
     ? Math.max(0, Math.ceil((Date.parse(attempt.expiresAt) - clock) / 1000))
     : 0;
   const currentQuestion = questions.find((question) => question.number === currentNumber);
+  useExamActivityMonitor(
+    exam?.id,
+    attempt?.id,
+    Boolean(exam && attempt),
+    handleExamActivity,
+    currentNumber,
+    currentQuestion?.id,
+    flushPendingAnswers,
+    showActivityShield,
+  );
   const answeredCount = questions.filter((question) => question.selectedOptionId).length;
   const isDisqualified = Boolean(activityWarning?.disqualified);
   const isFrozen = Boolean(activityWarning?.lockedUntil && Date.parse(activityWarning.lockedUntil) > clock);
@@ -1378,9 +1331,6 @@ export default function StudentPages({
   }
   if (path === "/nilai") return <GradePage user={user} onLogout={onLogout} />;
   if (path === "/profil") return <ProfilePage user={user} onLogout={onLogout} onProfileUpdated={onProfileUpdated} />;
-  if (path === "/ruang-ujian" || path === "/ujian/ruang-tunggu") {
-    return <WaitRoomPage user={user} onLogout={onLogout} onStartExam={onStartExam} startingExamId={startingExamId} />;
-  }
   if (path === "/ujian/aktif" || path === "/ujian/aktif/daftar-soal" || path === "/ujian/daftar-soal") {
     return <ExamPage drawer={path.endsWith("daftar-soal")} search={search} user={user} onLogout={onLogout} />;
   }

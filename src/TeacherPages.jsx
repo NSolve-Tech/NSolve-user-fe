@@ -2023,8 +2023,8 @@ function TeacherResults({ user }) {
           <option value="name-desc">Nama Z-A</option>
           <option value="score-desc">Nilai Tertinggi</option>
           <option value="score-asc">Nilai Terendah</option>
-          <option value="submitted-asc">Selesai Paling Cepat</option>
-          <option value="submitted-desc">Selesai Paling Akhir</option>
+          <option value="submitted-asc">Siswa Menyelesaikan Tercepat</option>
+          <option value="submitted-desc">Siswa Menyelesaikan Terakhir</option>
         </select></label>
       </div><div className="teacher-results-export"><button className="teacher-secondary-button" type="button" onClick={exportExcel} disabled={!visibleResults.length}>📊 Export Excel</button><button className="teacher-secondary-button" type="button" onClick={exportPdf} disabled={!visibleResults.length}>📄 Export PDF</button></div></div></div>
       {exportError && <p className="teacher-alert error" role="alert">{exportError}</p>}

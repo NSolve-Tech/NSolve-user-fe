@@ -243,6 +243,36 @@ export function createResultsWorkbook(results, { includeSchool = false } = {}) {
 
 export async function exportResultsToExcel(results, fileName, options = {}) {
   const buffer = createResultsWorkbook(results, options);
+  downloadWorkbook(buffer, fileName);
+}
+
+export async function exportActivityToExcel(events, fileName) {
+  downloadWorkbook(createActivityWorkbook(events), fileName);
+}
+
+export function createActivityWorkbook(events) {
+  if (!events.length) throw new Error("Tidak ada aktivitas untuk diekspor.");
+  const rows = [
+    ["Nama Siswa", "Kelas", "Ujian", "Aktivitas", "Soal Aktif", "Pertanyaan", "Waktu", "Status"],
+    ...events.map((event) => [
+      event.studentName,
+      event.className ?? "—",
+      event.examTitle,
+      event.activityLabel,
+      event.questionNumber ? `Soal ${event.questionNumber}` : "—",
+      event.questionPrompt ?? "—",
+      new Date(event.occurredAt).toLocaleString("id-ID"),
+      event.autoSubmitted ? "Ujian dikumpulkan otomatis" : "Tercatat",
+    ]),
+  ];
+  return buildXlsx([{
+    name: "Aktivitas",
+    rows,
+    widths: [28, 14, 32, 34, 14, 60, 24, 28],
+  }]);
+}
+
+function downloadWorkbook(buffer, fileName) {
   const url = URL.createObjectURL(new Blob([buffer], {
     type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
   }));

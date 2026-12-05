@@ -457,3 +457,218 @@ td small { display: block; margin-top: 4px; color: #84919b; font-size: 9px; }
     transition: none;
   }
 }
+
+.activity-exam-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 14px;
+  padding: 18px;
+}
+
+.activity-exam-card {
+  display: grid;
+  gap: 9px;
+  min-height: 150px;
+  padding: 18px;
+  border: 1px solid #e6ebef;
+  border-radius: 12px;
+  background: #fff;
+  color: #233446;
+  text-align: left;
+  cursor: pointer;
+}
+
+.activity-exam-card:hover,
+.activity-exam-card:focus-visible {
+  border-color: #176f6b;
+  box-shadow: 0 5px 16px #163c3914;
+}
+
+.activity-exam-icon {
+  color: #176f6b;
+  font-size: 22px;
+}
+
+.activity-exam-card strong {
+  font-size: 16px;
+}
+
+.activity-exam-card > span:not(.activity-exam-icon),
+.activity-exam-card small {
+  color: #718091;
+  line-height: 1.45;
+}
+
+.activity-detail-header {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 20px;
+}
+
+.activity-detail-header > div {
+  flex: 1;
+}
+
+.activity-detail-header > div > span,
+.activity-students-panel .panel-heading > div > span {
+  color: #718091;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .08em;
+}
+
+.activity-detail-header h2 {
+  margin: 5px 0;
+}
+
+.activity-detail-header p {
+  margin: 0;
+  color: #718091;
+}
+
+.activity-delete-exam {
+  color: #a43535;
+}
+
+.activity-students-panel .panel-heading {
+  align-items: center;
+  gap: 16px;
+}
+
+.activity-controls {
+  display: flex;
+  align-items: end;
+  gap: 10px;
+}
+
+.activity-controls label {
+  display: grid;
+  gap: 5px;
+  color: #647284;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.activity-controls select {
+  min-width: 150px;
+}
+
+.activity-student-list {
+  display: grid;
+  gap: 10px;
+  padding: 0 18px 18px;
+}
+
+.activity-student-card {
+  overflow: hidden;
+  border: 1px solid #e7ebef;
+  border-radius: 10px;
+}
+
+.activity-student-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 16px;
+}
+
+.activity-student-summary > button:first-child {
+  display: grid;
+  flex: 1;
+  gap: 5px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #435365;
+  text-align: left;
+  cursor: pointer;
+}
+
+.activity-student-summary > button:first-child strong {
+  color: #263648;
+  font-size: 15px;
+}
+
+.activity-student-summary > button:first-child span {
+  line-height: 1.4;
+}
+
+.activity-student-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 10px;
+  color: #718091;
+  font-size: 12px;
+}
+
+.activity-student-actions .secondary,
+.activity-event-list .secondary {
+  color: #a43535;
+}
+
+.activity-event-list {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  padding: 0 16px 8px 48px;
+  border-top: 1px solid #edf0f3;
+}
+
+.activity-event-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid #edf0f3;
+}
+
+.activity-event-list li > div {
+  display: grid;
+  gap: 4px;
+  color: #647284;
+  font-size: 13px;
+}
+
+.activity-event-list li strong {
+  color: #263648;
+}
+
+.activity-load-more {
+  display: block;
+  margin: 0 auto 18px;
+}
+
+@media (max-width: 700px) {
+  .activity-detail-header,
+  .activity-students-panel .panel-heading,
+  .activity-student-summary {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .activity-delete-exam {
+    align-self: flex-start;
+  }
+
+  .activity-controls {
+    align-items: stretch;
+    flex-wrap: wrap;
+  }
+
+  .activity-student-actions {
+    justify-content: space-between;
+  }
+
+  .activity-event-list {
+    padding-left: 28px;
+  }
+
+  .activity-event-list li {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
