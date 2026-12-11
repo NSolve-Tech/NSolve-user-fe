@@ -11,7 +11,8 @@ export function setAdminSchoolId(schoolId) {
 function scopeAdminPath(path) {
   if (!activeSchoolId || path === "/api/admin/schools" ||
       path.startsWith("/api/admin/schools/") ||
-      path.startsWith("/api/admin/profile")) return path;
+      path.startsWith("/api/admin/profile") ||
+      path.startsWith("/api/admin/school-applications")) return path;
   const [pathname, query = ""] = path.split("?", 2);
   const params = new URLSearchParams(query);
   if (pathname === "/api/admin/results" && params.get("allSchools") === "true") {
@@ -47,6 +48,19 @@ export const adminApi = {
   login: (body) => request("/api/auth/login", { method: "POST", body }),
   logout: () => request("/api/auth/logout", { method: "POST", body: {} }),
   schools: () => request("/api/admin/schools"),
+  schoolApplications: () => request("/api/admin/school-applications"),
+  reviewSchoolApplication: (id, body) => request(
+    `/api/admin/school-applications/${encodeURIComponent(id)}/review`,
+    { method: "POST", body },
+  ),
+  approveSchoolApplication: (id) => request(
+    `/api/admin/school-applications/${encodeURIComponent(id)}/approve`,
+    { method: "POST", body: {} },
+  ),
+  resendSchoolAdminInvite: (id) => request(
+    `/api/admin/school-applications/${encodeURIComponent(id)}/resend-invite`,
+    { method: "POST", body: {} },
+  ),
   createSchool: (body) => request("/api/admin/schools", { method: "POST", body }),
   updatePlatformSchool: (id, body) => request(
     `/api/admin/schools/${encodeURIComponent(id)}`, { method: "PUT", body },
@@ -71,6 +85,13 @@ export const adminApi = {
   saveClass: (id, body) => request(`/api/admin/classes${id ? `/${encodeURIComponent(id)}` : ""}`, {
     method: id ? "PUT" : "POST", body,
   }),
+  saveClasses: (classes) => request("/api/admin/classes/bulk", {
+    method: "POST", body: { classes },
+  }),
+  setClassActive: (id, isActive) => request(
+    `/api/admin/classes/${encodeURIComponent(id)}/status`,
+    { method: "PATCH", body: { isActive } },
+  ),
   deleteClass: (id) => request(`/api/admin/classes/${encodeURIComponent(id)}`, { method: "DELETE" }),
   subjects: () => request("/api/admin/subjects"),
   saveSubject: (id, body) => request(`/api/admin/subjects${id ? `/${encodeURIComponent(id)}` : ""}`, {

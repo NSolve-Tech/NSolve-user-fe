@@ -34,6 +34,12 @@ export async function request(path, { body, ...options } = {}) {
 }
 
 export const studentApi = {
+  submitSchoolApplication: (body) => request(
+    "/api/public/school-applications", { method: "POST", body },
+  ),
+  acceptSchoolAdminInvite: (body) => request(
+    "/api/public/school-admin-invites/accept", { method: "POST", body },
+  ),
   getRegistrationOptions: (schoolId) => request(
     `/api/public/registration-options${schoolId ? `?schoolId=${encodeURIComponent(schoolId)}` : ""}`,
   ),

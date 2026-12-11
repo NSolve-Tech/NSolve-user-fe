@@ -14,6 +14,7 @@ import "./styles.css";
 const navigation = [
   ["Dashboard", "/", "▦"],
   ["Sekolah", "/sekolah", "⌂"],
+  ["Pengajuan Sekolah", "/pengajuan-sekolah", "✉"],
   ["Data Siswa", "/siswa", "♙"],
   ["Data Guru", "/guru", "♧"],
   ["Data Admin", "/admin", "◇"],
@@ -25,10 +26,11 @@ const navigation = [
   ["Pengaturan", "/pengaturan", "⚙"],
   ["Profil", "/profil", "◉"],
 ];
-const roleLabels = { student: "Siswa", teacher: "Guru", admin: "Admin" };
+const roleLabels = { student: "Siswa", teacher: "Guru", admin: "Admin Sekolah", super_admin: "Super Admin" };
 const pathTitles = {
   "/": "Dashboard",
   "/sekolah": "Sekolah",
+  "/pengajuan-sekolah": "Pengajuan Sekolah",
   "/siswa": "Data Siswa",
   "/guru": "Data Guru",
   "/admin": "Data Admin",
@@ -118,7 +120,9 @@ function Shell({
       </a>
       <div className="workspace-label">RUANG KERJA ADMIN</div>
       <nav aria-label="Navigasi admin">
-        {navigation.filter(([, href]) => href !== "/sekolah" || isPlatformAdmin).map(([label, href, icon]) => <a className={path === href ? "active" : ""} href={scopedPath(basePath, href)} key={href} onClick={() => setMobileMenuOpen(false)}>
+        {navigation.filter(([, href]) =>
+          (href !== "/sekolah" && href !== "/pengajuan-sekolah") || isPlatformAdmin,
+        ).map(([label, href, icon]) => <a className={path === href ? "active" : ""} href={scopedPath(basePath, href)} key={href} onClick={() => setMobileMenuOpen(false)}>
           <i aria-hidden="true">{icon}</i><span>{label}</span>
         </a>)}
       </nav>
@@ -150,7 +154,7 @@ function Shell({
           </select>
           : schoolName}</div>
         <div className="account">
-          <span><strong>{user.fullName}</strong><small>Admin</small></span>
+          <span><strong>{user.fullName}</strong><small>{roleLabels[user.role] ?? "Admin"}</small></span>
           <span className="admin-mobile-bell" aria-label="Notifikasi"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9ZM10 21h4" /></svg></span>
           <i>{initials(user.fullName)}</i>
           <button type="button" onClick={onLogout}>⇥ <span>Keluar</span></button>
@@ -470,11 +474,7 @@ function UserPage({ role, title, currentUser, schoolName }) {
   </>;
 }
 
-function ClassesPage({ schoolId, schoolName }) {
-  const usesXIClassF = schoolId === "school-sman2-lubuk-linggau" ||
-    schoolName === "SMAN 2 Kota Lubuk Linggau";
-  const className = (gradeLevel, number) =>
-    `${gradeLevel === "XI" && usesXIClassF ? "XI F" : gradeLevel} ${number}`;
+function ClassesPage() {
   const [classes, setClasses] = useState([]);
   const [editing, setEditing] = useState(null);
   const [error, setError] = useState("");
@@ -493,7 +493,10 @@ function ClassesPage({ schoolId, schoolName }) {
     event.preventDefault();
     setSaving(true); setError(""); setNotice("");
     try {
-      await adminApi.saveClass(editing.id, { name: editing.name, gradeLevel: editing.gradeLevel });
+      await adminApi.saveClass(editing.id, {
+        name: editing.name,
+        gradeLevel: editing.gradeLevel,
+      });
       await load(); setEditing(null); setNotice("Data kelas berhasil disimpan.");
     } catch (requestError) { setError(requestError.message); }
     finally { setSaving(false); }
@@ -507,18 +510,140 @@ function ClassesPage({ schoolId, schoolName }) {
   }
   return <>
     <Alert error={error} notice={notice} />
-    <div className="toolbar"><p>Menghapus kelas juga menghapus penugasan siswa/guru dan target kelas pada ujian, tetapi tidak menghapus akun atau paket ujiannya.</p><button className="primary" onClick={() => setEditing({ id: null, name: "", gradeLevel: "X" })}>+ Tambah Kelas</button></div>
+    <div className="toolbar"><p>Tambahkan kelas sesuai struktur sekolah. Kelas nonaktif tidak muncul pada pendaftaran siswa.</p><button className="primary" onClick={() => setEditing({ id: null, name: "", gradeLevel: "X" })}>+ Tambah Kelas</button></div>
     <section className="panel table-panel"><div className="table-scroll"><table><thead><tr><th>Kelas</th><th>Jenjang</th><th>Jumlah Siswa</th><th>Jumlah Guru</th><th>Aksi</th></tr></thead><tbody>
-      {classes.map((item) => <tr key={item.id}><td data-label="Kelas"><strong>{item.name}</strong></td><td data-label="Jenjang">{item.gradeLevel}</td><td data-label="Jumlah Siswa">{item.studentCount}</td><td data-label="Jumlah Guru">{item.teacherCount}</td><td data-label="Aksi"><div className="row-actions"><button className="secondary" onClick={() => setEditing({ ...item })}>Ubah</button><button className="danger" onClick={() => remove(item)}>Hapus</button></div></td></tr>)}
+      {classes.map((item) => <tr key={item.id}><td data-label="Kelas"><strong>{item.name}</strong></td><td data-label="Jenjang">{item.gradeLevel}</td><td data-label="Jumlah Siswa">{item.studentCount}</td><td data-label="Jumlah Guru">{item.teacherCount}</td><td data-label="Aksi"><div className="row-actions"><span className={`status ${item.isActive ? "active" : "inactive"}`}>{item.isActive ? "Aktif" : "Nonaktif"}</span><button className="secondary" onClick={() => setEditing({ ...item })}>Ubah</button><button className="secondary" onClick={async () => {
+        try {
+          await adminApi.setClassActive(item.id, !item.isActive);
+          await load();
+          setNotice(`Kelas ${item.name} ${item.isActive ? "dinonaktifkan" : "diaktifkan"}.`);
+          setError("");
+        } catch (requestError) { setError(requestError.message); }
+      }}>{item.isActive ? "Nonaktifkan" : "Aktifkan"}</button><button className="danger" onClick={() => remove(item)}>Hapus</button></div></td></tr>)}
       {!loading && !classes.length && <tr><td colSpan="5">Belum ada kelas.</td></tr>}
       {loading && <tr><td colSpan="5">Memuat data...</td></tr>}
     </tbody></table></div></section>
     {editing && <div className="modal-backdrop"><form className="modal-card" onSubmit={save}>
       <header><div><span>DATA SEKOLAH</span><h2>{editing.id ? "Ubah Kelas" : "Tambah Kelas"}</h2></div><button type="button" onClick={() => setEditing(null)}>×</button></header>
-      <label>Jenjang<select value={editing.gradeLevel} onChange={(event) => setEditing({ ...editing, gradeLevel: event.target.value, name: className(event.target.value, 1) })}><option>X</option><option>XI</option><option>XII</option></select></label>
-      <label>Kelas<select value={editing.name} onChange={(event) => setEditing({ ...editing, name: event.target.value })}>{Array.from({ length: editing.gradeLevel === "X" ? 12 : 11 }, (_, i) => className(editing.gradeLevel, i + 1)).map((name) => <option key={name}>{name}</option>)}</select></label>
+      <label>Jenjang<select value={editing.gradeLevel} onChange={(event) => setEditing({ ...editing, gradeLevel: event.target.value })}><option>X</option><option>XI</option><option>XII</option></select></label>
+      <label>Nama Kelas<input value={editing.name} onChange={(event) => setEditing({ ...editing, name: event.target.value })} required minLength="1" maxLength="60" placeholder="Contoh: XI F 1 atau XII IPA 2" /></label>
       <footer><button className="secondary" type="button" onClick={() => setEditing(null)}>Batal</button><button className="primary" disabled={saving}>{saving ? "Menyimpan..." : "Simpan"}</button></footer>
     </form></div>}
+  </>;
+}
+
+function SchoolApplicationsPage() {
+  const [applications, setApplications] = useState([]);
+  const [selected, setSelected] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [workingId, setWorkingId] = useState("");
+  async function load() {
+    const { applications: values } = await adminApi.schoolApplications();
+    setApplications(values);
+  }
+  useEffect(() => {
+    let active = true;
+    adminApi.schoolApplications().then(({ applications: values }) => {
+      if (active) setApplications(values);
+    }).catch((requestError) => {
+      if (active) setError(requestError.message);
+    }).finally(() => {
+      if (active) setLoading(false);
+    });
+    return () => { active = false; };
+  }, []);
+  async function review(item, status) {
+    const rejectionReason = status === "rejected"
+      ? window.prompt("Tuliskan alasan penolakan (minimal 3 karakter):")
+      : "";
+    if (status === "rejected" && rejectionReason === null) return;
+    if (status === "rejected" && rejectionReason.trim().length < 3) {
+      setError("Alasan penolakan minimal 3 karakter.");
+      return;
+    }
+    setWorkingId(item.id); setError(""); setNotice("");
+    try {
+      await adminApi.reviewSchoolApplication(item.id, { status, rejectionReason });
+      await load();
+      setNotice(status === "rejected" ? "Pengajuan ditolak." : "Pengajuan masuk ke tahap peninjauan.");
+      setSelected(null);
+    } catch (requestError) { setError(requestError.message); }
+    finally { setWorkingId(""); }
+  }
+  async function approve(item) {
+    if (!window.confirm(`Setujui pengajuan ${item.schoolName}? Sekolah dan akun Admin Sekolah akan dibuat, lalu tautan aktivasi dikirim ke ${item.representativeEmail}.`)) return;
+    setWorkingId(item.id); setError(""); setNotice("");
+    try {
+      const result = await adminApi.approveSchoolApplication(item.id);
+      await load();
+      setSelected(null);
+      setNotice(result.notificationSent
+        ? `Sekolah ${result.school.name} disetujui dan tautan aktivasi dikirim.`
+        : `Sekolah ${result.school.name} disetujui, tetapi email aktivasi gagal dikirim. Periksa konfigurasi email server.`);
+    } catch (requestError) { setError(requestError.message); }
+    finally { setWorkingId(""); }
+  }
+  async function resendInvite(item) {
+    setWorkingId(item.id); setError(""); setNotice("");
+    try {
+      const result = await adminApi.resendSchoolAdminInvite(item.id);
+      setNotice(result.notificationSent
+        ? `Tautan aktivasi dikirim ulang ke ${item.representativeEmail}.`
+        : "Undangan diperbarui, tetapi email gagal dikirim. Periksa konfigurasi email server.");
+    } catch (requestError) { setError(requestError.message); }
+    finally { setWorkingId(""); }
+  }
+  return <>
+    <Alert error={error} notice={notice} />
+    <section className="panel table-panel">
+      <div className="table-scroll"><table><thead><tr>
+        <th>Sekolah</th><th>NPSN</th><th>Jenjang</th><th>Penanggung Jawab</th><th>Tanggal</th><th>Status</th><th>Aksi</th>
+      </tr></thead><tbody>
+        {applications.map((item) => <tr key={item.id}>
+          <td data-label="Sekolah"><strong>{item.schoolName}</strong><small>{item.city}, {item.province}</small></td>
+          <td data-label="NPSN">{item.npsn}</td><td data-label="Jenjang">{item.educationLevel}</td>
+          <td data-label="Penanggung Jawab">{item.representativeName}<small>{item.representativeEmail}</small></td>
+          <td data-label="Tanggal">{new Date(item.submittedAt).toLocaleDateString("id-ID")}</td>
+          <td data-label="Status"><span className={`status ${item.status === "approved" ? "active" : item.status === "rejected" ? "inactive" : "pending"}`}>{{
+            pending: "Menunggu", in_review: "Ditinjau", approved: "Disetujui", rejected: "Ditolak",
+          }[item.status] ?? item.status}</span></td>
+          <td data-label="Aksi"><div className="row-actions">
+            <button className="secondary" type="button" onClick={() => setSelected(item)}>Detail</button>
+            {["pending", "in_review"].includes(item.status) && <>
+              {item.status === "pending" && <button className="secondary" type="button" disabled={workingId === item.id} onClick={() => review(item, "in_review")}>Tinjau</button>}
+              <button className="primary" type="button" disabled={workingId === item.id} onClick={() => approve(item)}>Setujui</button>
+              <button className="danger" type="button" disabled={workingId === item.id} onClick={() => review(item, "rejected")}>Tolak</button>
+            </>}
+            {item.status === "approved" && !item.adminInviteAccepted &&
+              <button className="secondary" type="button" disabled={workingId === item.id} onClick={() => resendInvite(item)}>Kirim Ulang Undangan</button>}
+          </div></td>
+        </tr>)}
+        {!loading && !applications.length && <tr><td colSpan="7">Belum ada pengajuan sekolah.</td></tr>}
+        {loading && <tr><td colSpan="7">Memuat data pengajuan...</td></tr>}
+      </tbody></table></div>
+    </section>
+    {selected && <div className="modal-backdrop" onMouseDown={(event) => {
+      if (event.target === event.currentTarget) setSelected(null);
+    }}>
+      <section className="modal-card">
+        <header><div><span>PENGAJUAN SEKOLAH</span><h2>{selected.schoolName}</h2></div>
+          <button type="button" aria-label="Tutup" onClick={() => setSelected(null)}>×</button></header>
+        <dl className="user-profile-details">
+          {[
+            ["NPSN", selected.npsn], ["Jenjang", selected.educationLevel],
+            ["Alamat", `${selected.address}, ${selected.city}, ${selected.province}`],
+            ["Email Sekolah", selected.officialEmail], ["Telepon Sekolah", selected.schoolPhone],
+            ["Penanggung Jawab", selected.representativeName],
+            ["Jabatan", selected.representativePosition], ["Email", selected.representativeEmail],
+            ["Telepon", selected.representativePhone], ["Pesan", selected.message || "—"],
+          ].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+        </dl>
+        {selected.rejectionReason && <Alert error={`Alasan penolakan: ${selected.rejectionReason}`} />}
+        <footer><button className="secondary" type="button" onClick={() => setSelected(null)}>Tutup</button></footer>
+      </section>
+    </div>}
   </>;
 }
 
@@ -661,6 +786,11 @@ function SchoolsPage({ schools, selectedSchoolId, onSchoolsChange, onSchoolChang
           name: editing.name,
           address: editing.address,
           email: editing.email,
+          npsn: editing.npsn ?? "",
+          educationLevel: editing.educationLevel ?? "",
+          phone: editing.phone ?? "",
+          city: editing.city ?? "",
+          province: editing.province ?? "",
           isActive: editing.isActive,
         });
         setNotice("Data sekolah berhasil diperbarui.");
@@ -689,7 +819,8 @@ function SchoolsPage({ schools, selectedSchoolId, onSchoolsChange, onSchoolChang
     <div className="toolbar">
       <p>Kelola sekolah dan pantau jumlah guru, siswa, serta kelas. Kode sekolah tidak dapat diubah setelah dibuat.</p>
       <button className="primary" type="button" onClick={() => setEditing({
-        isNew: true, id: "", name: "", address: "", email: "", isActive: true,
+        isNew: true, id: "", name: "", address: "", email: "", npsn: "",
+        educationLevel: "", phone: "", city: "", province: "", isActive: true,
       })}>+ Tambah Sekolah</button>
     </div>
     <section className="panel table-panel"><div className="table-scroll"><table>
@@ -715,6 +846,11 @@ function SchoolsPage({ schools, selectedSchoolId, onSchoolsChange, onSchoolChang
         <label>Nama Sekolah<input value={editing.name} onChange={(event) => setEditing({ ...editing, name: event.target.value })} required minLength="2" maxLength="160" /></label>
         <label>Alamat<textarea value={editing.address ?? ""} onChange={(event) => setEditing({ ...editing, address: event.target.value })} maxLength="500" rows="3" /></label>
         <label>Email<input type="email" value={editing.email ?? ""} onChange={(event) => setEditing({ ...editing, email: event.target.value })} maxLength="254" /></label>
+        <label>NPSN<input inputMode="numeric" pattern="[0-9]{8}" value={editing.npsn ?? ""} onChange={(event) => setEditing({ ...editing, npsn: event.target.value.replace(/\D/g, "").slice(0, 8) })} /></label>
+        <label>Jenjang Pendidikan<input value={editing.educationLevel ?? ""} onChange={(event) => setEditing({ ...editing, educationLevel: event.target.value })} maxLength="80" /></label>
+        <label>Telepon<input type="tel" value={editing.phone ?? ""} onChange={(event) => setEditing({ ...editing, phone: event.target.value })} maxLength="40" /></label>
+        <label>Kota/Kabupaten<input value={editing.city ?? ""} onChange={(event) => setEditing({ ...editing, city: event.target.value })} maxLength="120" /></label>
+        <label>Provinsi<input value={editing.province ?? ""} onChange={(event) => setEditing({ ...editing, province: event.target.value })} maxLength="120" /></label>
         {!editing.isNew && <label className="check-row"><input type="checkbox" checked={editing.isActive} onChange={(event) => setEditing({ ...editing, isActive: event.target.checked })} /> Sekolah aktif</label>}
         <footer><button className="secondary" type="button" onClick={() => setEditing(null)}>Batal</button><button className="primary" type="submit" disabled={saving}>{saving ? "Menyimpan..." : "Simpan"}</button></footer>
       </form>
@@ -1263,7 +1399,7 @@ export default function App({ basePath = "", initialUser = null, onLogout: onGlo
     }
     let active = true;
     adminApi.session()
-      .then(({ user }) => { if (active) setAuth({ loading: false, user: user?.role === "admin" ? user : null }); })
+      .then(({ user }) => { if (active) setAuth({ loading: false, user: ["admin", "super_admin"].includes(user?.role) ? user : null }); })
       .catch((error) => { if (active) { setAuth({ loading: false, user: null }); if (error.message !== "Silakan masuk untuk melanjutkan." && error.message !== "Sesi masuk tidak valid atau telah berakhir.") setAuthError(error.message); } });
     return () => { active = false; };
   }, [initialUser]);
@@ -1305,7 +1441,7 @@ export default function App({ basePath = "", initialUser = null, onLogout: onGlo
   }, [auth.user]);
   async function login(credentials) {
     const { user } = await adminApi.login(credentials);
-    if (user.role !== "admin") throw new Error("Akun ini tidak memiliki akses Admin.");
+    if (!["admin", "super_admin"].includes(user.role)) throw new Error("Akun ini tidak memiliki akses Admin.");
     setAuth({ loading: false, user });
     window.history.replaceState(null, "", scopedPath(basePath, "/"));
   }
@@ -1330,17 +1466,18 @@ export default function App({ basePath = "", initialUser = null, onLogout: onGlo
   }
 
   const activeSchool = schools.find((school) => school.id === selectedSchoolId);
-  const currentPath = !auth.user.schoolId && !selectedSchoolId
+  const isPlatformAdmin = auth.user.role === "super_admin";
+  const currentPath = isPlatformAdmin && !selectedSchoolId
     ? "/sekolah"
     : pathTitles[path] ? path : "/";
   let page;
-  if (!auth.user.schoolId && !selectedSchoolId) page = <SchoolsPage
+  if (isPlatformAdmin && !selectedSchoolId) page = <SchoolsPage
     schools={schools}
     selectedSchoolId={selectedSchoolId}
     onSchoolsChange={setSchools}
     onSchoolChange={changeSchool}
   />;
-  else if (path === "/sekolah" && !auth.user.schoolId) page = <SchoolsPage
+  else if (path === "/sekolah" && isPlatformAdmin) page = <SchoolsPage
     schools={schools}
     selectedSchoolId={selectedSchoolId}
     onSchoolsChange={setSchools}
@@ -1349,16 +1486,14 @@ export default function App({ basePath = "", initialUser = null, onLogout: onGlo
   else if (path === "/siswa") page = <UserPage role="student" title="Data Siswa" currentUser={auth.user} schoolName={activeSchool?.name ?? auth.user.schoolName} />;
   else if (path === "/guru") page = <UserPage role="teacher" title="Data Guru" currentUser={auth.user} schoolName={activeSchool?.name ?? auth.user.schoolName} />;
   else if (path === "/admin") page = <UserPage role="admin" title="Data Admin" currentUser={auth.user} schoolName={activeSchool?.name ?? auth.user.schoolName} />;
-  else if (path === "/kelas") page = <ClassesPage
-    schoolId={activeSchool?.id ?? auth.user.schoolId}
-    schoolName={activeSchool?.name ?? auth.user.schoolName}
-  />;
+  else if (path === "/pengajuan-sekolah" && isPlatformAdmin) page = <SchoolApplicationsPage />;
+  else if (path === "/kelas") page = <ClassesPage />;
   else if (path === "/mapel") page = <SubjectsPage />;
   else if (path === "/ujian") page = <ExamsPage />;
   else if (path === "/nilai") page = <ResultsPage
     user={auth.user}
     selectedSchoolId={selectedSchoolId}
-    isPlatformAdmin={!auth.user.schoolId}
+    isPlatformAdmin={isPlatformAdmin}
   />;
   else if (path === "/pengaturan") page = <SchoolSettings onSchoolUpdated={(school) => setSchools((current) =>
     current.map((item) => item.id === school.id ? school : item),
@@ -1373,7 +1508,7 @@ export default function App({ basePath = "", initialUser = null, onLogout: onGlo
     schools={schools}
     selectedSchoolId={selectedSchoolId}
     onSchoolChange={changeSchool}
-    isPlatformAdmin={!auth.user.schoolId}
+    isPlatformAdmin={isPlatformAdmin}
     basePath={basePath}
   ><div key={selectedSchoolId}>{page}</div></Shell>;
 }

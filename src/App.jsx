@@ -11,6 +11,7 @@ import Brand from "./Brand.jsx";
 import StudentPages, { ActivityWarning } from "./StudentPages.jsx";
 import TeacherPages, { TeacherShell } from "./TeacherPages.jsx";
 import AuthPage from "./AuthPages.jsx";
+import { SchoolAdminSetupPage, SchoolApplicationPage } from "./SchoolOnboardingPages.jsx";
 import { studentApi } from "./student-api.js";
 
 const AdminPanel = React.lazy(() => import("./admin/App.jsx"));
@@ -425,13 +426,16 @@ function ExamTokenDialog({ examId, onClose, onSubmit, token, onTokenChange, erro
 function App() {
   const { pathname, search } = window.location;
   const authRoute = pathname === "/login" || pathname === "/daftar" || pathname === "/register";
+  const schoolApplicationRoute = pathname === "/ajukan-sekolah";
+  const schoolAdminSetupRoute = pathname === "/setup-admin";
+  const onboardingRoute = schoolApplicationRoute || schoolAdminSetupRoute;
   const registering = pathname === "/daftar" || pathname === "/register";
   const dashboardRoute = pathname === "/" || pathname === "/dashboard";
   const teacherRoute = pathname === "/guru" || pathname.startsWith("/guru/");
   const adminRoute = pathname === "/admin" || pathname.startsWith("/admin/");
   const [auth, setAuth] = useState({ status: "loading", user: null, error: null });
   const teacherRole = auth.user?.role === "teacher";
-  const adminRole = auth.user?.role === "admin";
+  const adminRole = ["admin", "super_admin"].includes(auth.user?.role);
   const [dashboardData, setDashboardData] = useState({
     loading: true,
     exams: [],
@@ -463,7 +467,7 @@ function App() {
 
   useEffect(() => {
     if (auth.status !== "ready") return;
-    if (!auth.user && !authRoute) {
+    if (!auth.user && !authRoute && !onboardingRoute) {
       sessionStorage.setItem("nsolve-return-to", `${pathname}${search}`);
       window.location.replace("/login");
     } else if (auth.user && authRoute) {
@@ -475,7 +479,7 @@ function App() {
     } else if (auth.user && !teacherRole && !adminRole && (teacherRoute || adminRoute)) {
       window.location.replace("/");
     }
-  }, [auth.status, auth.user, authRoute, pathname, search, teacherRole, adminRole, teacherRoute, adminRoute]);
+  }, [auth.status, auth.user, authRoute, onboardingRoute, pathname, search, teacherRole, adminRole, teacherRoute, adminRoute]);
 
   useEffect(() => {
     if (auth.status !== "ready" || !auth.user || !dashboardRoute) return undefined;
@@ -508,11 +512,12 @@ function App() {
     setAuth({ status: "ready", user: response.user, error: null });
     const returnTo = sessionStorage.getItem("nsolve-return-to") || "/";
     sessionStorage.removeItem("nsolve-return-to");
-    const roleHome = response.user.role === "admin"
+    const isAdmin = ["admin", "super_admin"].includes(response.user.role);
+    const roleHome = isAdmin
       ? "/admin"
       : response.user.role === "teacher" ? "/guru" : "/";
     const returnMatchesRole = returnTo.startsWith("/") && (
-      response.user.role === "admin"
+      isAdmin
         ? returnTo === "/admin" || returnTo.startsWith("/admin/")
         : response.user.role === "teacher"
           ? returnTo === "/guru" || returnTo.startsWith("/guru/")
@@ -596,6 +601,8 @@ function App() {
       </main>
     );
   }
+  if (schoolApplicationRoute) return <SchoolApplicationPage />;
+  if (schoolAdminSetupRoute) return <SchoolAdminSetupPage />;
   if (!auth.user) {
     if (authRoute) return <AuthPage mode={registering ? "register" : "login"} onAuthenticate={handleAuthenticate} />;
     return <AuthPage mode="login" onAuthenticate={handleAuthenticate} />;

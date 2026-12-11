@@ -177,6 +177,9 @@ export default function AuthPage({ mode, onAuthenticate }) {
             {registering ? "Masuk" : "Daftar"}
           </a>
         </p>
+        <p className="auth-switch">
+          Sekolah belum terdaftar? <a href="/ajukan-sekolah">Ajukan pendaftaran sekolah</a>
+        </p>
       </section>
     </main>
   );
