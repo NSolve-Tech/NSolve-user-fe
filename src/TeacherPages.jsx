@@ -2230,9 +2230,12 @@ function TeacherClasses({ user }) {
     {error && <div className="teacher-alert error" role="alert">{error}</div>}
     <section className="teacher-class-cards">
       {classes.map((item) => <a className="teacher-panel teacher-class-card" key={item.id} href={`/guru/data-kelas/${encodeURIComponent(item.id)}`}>
-        <span className="teacher-class-badge">{item.gradeLevel}</span>
-        <div><h2>{item.name}</h2><p>{item.studentCount} siswa terdaftar</p></div>
-        <TeacherIcon name="arrow" />
+        <span className="teacher-class-badge" aria-hidden="true">{item.gradeLevel}</span>
+        <div className="teacher-class-meta">
+          <h2>{item.name}</h2>
+          <p><strong>{item.studentCount}</strong> Siswa Terdaftar</p>
+        </div>
+        <span className="teacher-class-action">Lihat Siswa <TeacherIcon name="arrow" /></span>
       </a>)}
       {loading && <p className="teacher-empty">Memuat daftar kelas...</p>}
       {!loading && !error && classes.length === 0 && <div className="teacher-panel teacher-empty-state"><strong>Belum ada kelas yang ditugaskan</strong><span>Hubungi administrator sekolah untuk mengatur kelas mengajar Anda.</span></div>}
@@ -2279,7 +2282,7 @@ function TeacherClassRoster({ user, classId }) {
         <div><span>Guru</span><strong>{roster.class.teacherName}</strong></div>
         <div><span>Mata Pelajaran</span><strong>{roster.class.subject}</strong></div>
       </section>
-      <section className="teacher-panel teacher-results-table">
+      <section className="teacher-panel teacher-results-table teacher-class-roster">
         <div className="teacher-panel-heading">
           <div><span>{roster.class.studentCount} SISWA TERDAFTAR</span><h2>Siswa {roster.class.name}</h2></div>
           <div className="teacher-results-controls">
