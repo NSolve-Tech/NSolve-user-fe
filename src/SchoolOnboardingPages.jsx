@@ -102,16 +102,16 @@ export function SchoolApplicationPage() {
       <label>Telepon sekolah
         <input type="tel" value={values.schoolPhone} onChange={(event) => update("schoolPhone", event.target.value)} required minLength="7" maxLength="40" />
       </label>
-      <label>Nama admin Sekolah (penanggung jawab)
+      <label>Nama admin sekolah (penanggung jawab)
         <input autoComplete="name" value={values.representativeName} onChange={(event) => update("representativeName", event.target.value)} required minLength="2" maxLength="120" />
       </label>
       <label>Jabatan
         <input value={values.representativePosition} onChange={(event) => update("representativePosition", event.target.value)} required minLength="2" maxLength="120" />
       </label>
-      <label>Email admin Sekolah (penanggung jawab)
+      <label>Email admin sekolah (penanggung jawab)
         <input type="email" value={values.representativeEmail} onChange={(event) => update("representativeEmail", event.target.value)} required maxLength="254" />
       </label>
-      <label>Nomor HP admin Sekolah (penanggung jawab)
+      <label>Nomor HP admin sekolah (penanggung jawab)
         <input type="tel" value={values.representativePhone} onChange={(event) => update("representativePhone", event.target.value)} required minLength="7" maxLength="40" />
       </label>
       <label>Pesan tambahan (opsional)
