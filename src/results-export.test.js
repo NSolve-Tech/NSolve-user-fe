@@ -100,3 +100,20 @@ test("sort options order by score or submission time and export remedial status"
   }]));
   assert.match(strFromU8(workbook["xl/worksheets/sheet1.xml"]), /<t xml:space="preserve">Remedial<\/t>/);
 });
+
+test("keeps students without a submission after submitted results when sorting", () => {
+  const results = [
+    { fullName: "Budi", score: null, submittedAt: null },
+    { fullName: "Cici", score: 70, submittedAt: "2026-11-29T00:00:00.000Z" },
+    { fullName: "Angel", score: 95, submittedAt: "2026-11-29T01:00:00.000Z" },
+  ];
+
+  assert.deepEqual(
+    sortExamResults(results, "score-asc").map((result) => result.fullName),
+    ["Cici", "Angel", "Budi"],
+  );
+  assert.deepEqual(
+    sortExamResults(results, "submitted-desc").map((result) => result.fullName),
+    ["Angel", "Cici", "Budi"],
+  );
+});

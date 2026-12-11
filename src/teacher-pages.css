@@ -3611,6 +3611,326 @@
   }
 }
 
+.teacher-exam-results-filter {
+  display: grid;
+  grid-template-columns: minmax(220px, 1.5fr) repeat(2, minmax(180px, 1fr));
+  gap: 12px;
+  margin-bottom: 15px;
+  padding: 16px;
+}
+
+.teacher-exam-results-filter label,
+.teacher-results-filters label.teacher-filter-search {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  color: #71808e;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.teacher-exam-results-filter input,
+.teacher-exam-results-filter select,
+.teacher-results-filters input {
+  width: 100%;
+  min-width: 0;
+  min-height: 36px;
+  padding: 7px 10px;
+  border: 1px solid #dfe7ea;
+  border-radius: 7px;
+  background: #fff;
+  color: #405262;
+  font: inherit;
+}
+
+.teacher-exam-results-list {
+  display: grid;
+  gap: 12px;
+}
+
+.teacher-exam-result-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 18px 20px;
+}
+
+.teacher-exam-result-main {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+  gap: 10px;
+}
+
+.teacher-exam-result-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.teacher-exam-result-eyebrow,
+.teacher-exam-result-overview > div > span,
+.teacher-class-overview > div > span {
+  color: #78908f;
+  font-size: 9px;
+  font-weight: 750;
+  letter-spacing: 0.08em;
+}
+
+.teacher-exam-result-heading h2 {
+  margin: 4px 0 0;
+  color: #213849;
+  font-size: 15px;
+}
+
+.teacher-exam-result-main > p {
+  margin: 0;
+  color: #657583;
+  font-size: 10px;
+  line-height: 1.6;
+}
+
+.teacher-exam-result-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  color: #71808e;
+  font-size: 10px;
+}
+
+.teacher-exam-result-counts strong {
+  color: #236d68;
+}
+
+.teacher-exam-result-card > .teacher-primary-button {
+  flex: 0 0 auto;
+  text-decoration: none;
+}
+
+.teacher-exam-result-overview,
+.teacher-class-overview {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 15px;
+  margin-bottom: 15px;
+  padding: 17px;
+}
+
+.teacher-exam-result-overview > div,
+.teacher-class-overview > div {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  min-width: 0;
+}
+
+.teacher-exam-result-overview > div > strong,
+.teacher-class-overview > div > strong {
+  color: #273b4d;
+  font-size: 11px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.teacher-result-detail-modal,
+.teacher-student-detail-modal {
+  width: min(760px, calc(100vw - 28px));
+  max-height: min(85dvh, 850px);
+  overflow: auto;
+  padding: 18px;
+}
+
+.teacher-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  padding: 14px;
+  background: rgb(20 34 46 / 54%);
+}
+
+.teacher-result-detail-modal > header,
+.teacher-student-detail-modal > header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 15px;
+  margin: -2px 0 15px;
+}
+
+.teacher-result-detail-modal > header > div > span,
+.teacher-student-detail-modal > header > div > span {
+  color: #78908f;
+  font-size: 9px;
+  font-weight: 750;
+  letter-spacing: 0.08em;
+}
+
+.teacher-result-detail-modal > header h2,
+.teacher-student-detail-modal > header h2 {
+  margin: 5px 0 0;
+  color: #213849;
+  font-size: 17px;
+}
+
+.teacher-result-detail-modal > header button,
+.teacher-student-detail-modal > header button {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 0;
+  border-radius: 8px;
+  background: #f2f5f7;
+  color: #546372;
+  font-size: 21px;
+  cursor: pointer;
+}
+
+.teacher-result-detail-identity {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px 16px;
+  margin: 0 0 18px;
+  padding: 13px;
+  border-radius: 9px;
+  background: #f7f9fa;
+}
+
+.teacher-result-detail-identity > div {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.teacher-result-detail-identity dt {
+  color: #788692;
+  font-size: 9px;
+}
+
+.teacher-result-detail-identity dd {
+  margin: 0;
+  color: #304253;
+  font-size: 10px;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.teacher-result-answer-list {
+  display: grid;
+  gap: 10px;
+}
+
+.teacher-result-answer-list article {
+  padding: 12px;
+  border: 1px solid #e8edf1;
+  border-radius: 9px;
+}
+
+.teacher-result-answer-list article > strong {
+  color: #2b3e50;
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.teacher-result-answer-list p {
+  margin: 8px 0 0;
+  color: #657583;
+  font-size: 10px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.teacher-student-name-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #14776c;
+  font: inherit;
+  font-weight: 700;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.teacher-class-card {
+  color: inherit;
+  text-decoration: none;
+  transition: transform 140ms ease, box-shadow 140ms ease;
+}
+
+.teacher-class-card:hover,
+.teacher-exam-result-card:hover {
+  box-shadow: 0 8px 22px rgb(22 39 56 / 8%);
+}
+
+.teacher-class-card > svg {
+  width: 17px;
+  height: 17px;
+  margin-left: auto;
+  color: #42877e;
+}
+
+@media (max-width: 760px) {
+  .teacher-exam-results-filter {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .teacher-results-controls,
+  .teacher-results-filters,
+  .teacher-results-export {
+    width: 100%;
+    justify-content: stretch;
+  }
+
+  .teacher-results-filters label,
+  .teacher-results-filters label.teacher-filter-search {
+    flex: 1 1 100%;
+    align-items: stretch;
+  }
+
+  .teacher-results-filters select,
+  .teacher-results-filters input {
+    width: 100%;
+    max-width: 100%;
+  }
+
+  .teacher-results-export > button {
+    flex: 1 1 130px;
+  }
+
+  .teacher-exam-result-card {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 13px;
+    padding: 15px;
+  }
+
+  .teacher-exam-result-card > .teacher-primary-button {
+    width: 100%;
+  }
+
+  .teacher-exam-result-overview,
+  .teacher-class-overview {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px 10px;
+  }
+
+  .teacher-result-detail-modal,
+  .teacher-student-detail-modal {
+    padding: 14px;
+  }
+
+  .teacher-result-detail-identity {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .teacher-sidebar {
     transition: none;

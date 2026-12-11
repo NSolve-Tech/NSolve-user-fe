@@ -1952,38 +1952,129 @@ function TeacherParticipants({ user }) {
   </TeacherShell>;
 }
 
+function examStatusLabel(status) {
+  return {
+    draft: "Draft",
+    scheduled: "Terjadwal",
+    active: "Berlangsung",
+    completed: "Selesai",
+  }[status] ?? status;
+}
+
 function TeacherResults({ user }) {
+  const [exams, setExams] = useState([]);
+  const [search, setSearch] = useState("");
+  const [status, setStatus] = useState("");
+  const [subject, setSubject] = useState("");
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
+  useEffect(() => {
+    let active = true;
+    teacherApi.getExams()
+      .then(({ exams: rows }) => { if (active) setExams(rows); })
+      .catch((requestError) => { if (active) setError(requestError.message); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, []);
+  const subjects = [...new Set(exams.map((exam) => exam.subject))].sort((a, b) => a.localeCompare(b, "id"));
+  const visibleExams = exams.filter((exam) =>
+    exam.title.toLocaleLowerCase("id").includes(search.trim().toLocaleLowerCase("id")) &&
+    (!status || exam.status === status) &&
+    (!subject || exam.subject === subject));
+  return <TeacherShell active="Hasil Ujian" user={user}>
+    <PageTitle eyebrow="LAPORAN HASIL UJIAN" title="Hasil Ujian" description="Pilih ujian untuk melihat nilai dan ketuntasan peserta." />
+    {error && <div className="teacher-alert error" role="alert">{error}</div>}
+    <section className="teacher-panel teacher-exam-results-filter">
+      <label>Pencarian judul ujian<input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Cari judul ujian..." /></label>
+      <label>Status<select value={status} onChange={(event) => setStatus(event.target.value)}>
+        <option value="">Semua Status</option>
+        <option value="draft">Draft</option>
+        <option value="scheduled">Terjadwal</option>
+        <option value="active">Berlangsung</option>
+        <option value="completed">Selesai</option>
+      </select></label>
+      <label>Mata Pelajaran<select value={subject} onChange={(event) => setSubject(event.target.value)}>
+        <option value="">Semua Mata Pelajaran</option>
+        {subjects.map((item) => <option value={item} key={item}>{item}</option>)}
+      </select></label>
+    </section>
+    {loading && <p className="teacher-empty">Memuat daftar ujian...</p>}
+    {!loading && !error && visibleExams.length === 0 && (
+      <div className="teacher-panel teacher-empty-state"><strong>Ujian tidak ditemukan</strong><span>Ubah pencarian atau filter yang dipilih.</span></div>
+    )}
+    <section className="teacher-exam-results-list">
+      {visibleExams.map((exam) => <article className="teacher-panel teacher-exam-result-card" key={exam.id}>
+        <div className="teacher-exam-result-main">
+          <div className="teacher-exam-result-heading">
+            <div><span className="teacher-exam-result-eyebrow">{exam.subject}</span><h2>{exam.title}</h2></div>
+            <span className={`teacher-result-status ${exam.status === "completed" ? "passed" : "pending"}`}>{examStatusLabel(exam.status)}</span>
+          </div>
+          <p><strong>Kelas:</strong> {exam.classes.map((item) => item.name).join(", ") || "Belum ada kelas"}</p>
+          <div className="teacher-exam-result-counts">
+            <span><strong>{exam.participantCount}</strong> peserta</span>
+            <span><strong>{exam.submissionCount}</strong> sudah mengerjakan</span>
+          </div>
+        </div>
+        <a className="teacher-primary-button" href={`/guru/hasil-ujian/${encodeURIComponent(exam.id)}`}>Lihat Hasil</a>
+      </article>)}
+    </section>
+  </TeacherShell>;
+}
+
+function formatResultDate(value) {
+  if (!value) return "—";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "—" : new Intl.DateTimeFormat("id-ID", {
+    dateStyle: "medium",
+    timeStyle: "short",
+  }).format(date);
+}
+
+function TeacherExamResults({ user, examId }) {
   const [report, setReport] = useState(null);
-  const [classes, setClasses] = useState([]);
   const [selectedClass, setSelectedClass] = useState("");
   const [sortOrder, setSortOrder] = useState("name-asc");
   const [error, setError] = useState("");
   const [exportError, setExportError] = useState("");
+  const [detail, setDetail] = useState(null);
+  const [detailError, setDetailError] = useState("");
+  const [detailLoading, setDetailLoading] = useState(false);
   useEffect(() => {
     let active = true;
-    Promise.all([teacherApi.getResults(), teacherApi.getClasses()])
-      .then(([data, classData]) => {
-        if (!active) return;
-        setReport(data);
-        setClasses(classData.classes);
-      })
+    teacherApi.getExamResults(examId)
+      .then((data) => { if (active) setReport(data); })
       .catch((requestError) => { if (active) setError(requestError.message); });
     return () => { active = false; };
-  }, []);
-  const visibleResults = useMemo(() => {
-    return sortExamResults((report?.results ?? [])
-      .filter((result) => !selectedClass || result.className === selectedClass), sortOrder);
-  }, [report, selectedClass, sortOrder]);
+  }, [examId]);
+
+  const visibleResults = useMemo(() => sortExamResults(
+    (report?.participants ?? []).filter((item) => !selectedClass || item.classId === selectedClass),
+    sortOrder,
+  ), [report, selectedClass, sortOrder]);
+  const submittedResults = visibleResults.filter((item) => item.resultId);
+  const scores = submittedResults.map((item) => item.score);
+  const passedCount = submittedResults.filter((item) => item.passed).length;
+  const summary = {
+    average: scores.length ? Math.round(scores.reduce((sum, score) => sum + score, 0) / scores.length * 10) / 10 : 0,
+    highest: scores.length ? Math.max(...scores) : 0,
+    lowest: scores.length ? Math.min(...scores) : 0,
+    participants: visibleResults.length,
+    submitted: submittedResults.length,
+    pending: visibleResults.length - submittedResults.length,
+    passRate: scores.length ? Math.round(passedCount / scores.length * 100) : 0,
+  };
 
   async function exportExcel() {
     setExportError("");
     try {
-      const subjects = [...new Set(visibleResults.map((result) => result.subject))];
-      const subject = subjects.length === 1 ? subjects[0] : "Semua-Mapel";
-      const className = selectedClass || "Semua-Kelas";
+      if (!submittedResults.length) throw new Error("Belum ada nilai untuk diekspor.");
+      const { exam } = report;
+      const className = selectedClass
+        ? exam.classes.find((item) => item.id === selectedClass)?.name ?? "Kelas"
+        : "Semua-Kelas";
       await exportResultsToExcel(
-        visibleResults,
-        `Nilai_${safeFilePart(subject)}_${safeFilePart(className)}.xlsx`,
+        submittedResults,
+        `Nilai_${safeFilePart(exam.title)}_${safeFilePart(exam.subject)}_${safeFilePart(className)}.xlsx`,
       );
     } catch (exportRequestError) {
       setExportError(exportRequestError.message);
@@ -1993,46 +2084,132 @@ function TeacherResults({ user }) {
   function exportPdf() {
     setExportError("");
     try {
+      if (!submittedResults.length) throw new Error("Belum ada nilai untuk diekspor.");
+      const { exam } = report;
+      const className = selectedClass
+        ? exam.classes.find((item) => item.id === selectedClass)?.name ?? "Kelas"
+        : "Semua Kelas";
       printResultsReport({
-        title: "Laporan Hasil Ujian",
-        subtitle: `Kelas: ${selectedClass || "Semua Kelas"} · ${visibleResults.length} hasil`,
-        results: visibleResults,
+        title: `Hasil ${exam.title}`,
+        subtitle: `${exam.subject} · Kelas: ${className} · ${submittedResults.length} hasil`,
+        results: submittedResults,
       });
     } catch (exportRequestError) {
       setExportError(exportRequestError.message);
     }
   }
+
+  async function showResultDetail(studentId) {
+    setDetailError("");
+    setDetail(null);
+    setDetailLoading(true);
+    try {
+      setDetail(await teacherApi.getExamResultDetail(examId, studentId));
+    } catch (requestError) {
+      setDetailError(requestError.message);
+    } finally {
+      setDetailLoading(false);
+    }
+  }
+
   return <TeacherShell active="Hasil Ujian" user={user}>
-    <PageTitle eyebrow="LAPORAN HASIL UJIAN" title="Hasil Ujian" description="Pantau nilai dan ketuntasan ujian Kimia di sekolah Anda." />
+    <PageTitle
+      eyebrow="DETAIL HASIL UJIAN"
+      title={report?.exam.title ?? "Hasil Ujian"}
+      description="Rekap nilai untuk ujian yang dipilih."
+      action={<a className="teacher-back-link" href="/guru/hasil-ujian"><TeacherIcon name="back" /> Daftar Ujian</a>}
+    />
     {error && <div className="teacher-alert error" role="alert">{error}</div>}
-    {!report ? <p className="teacher-empty">Memuat hasil ujian...</p> : <>
+    {!report ? !error && <p className="teacher-empty">Memuat hasil ujian...</p> : <>
+      <section className="teacher-panel teacher-exam-result-overview">
+        <div><span>MATA PELAJARAN</span><strong>{report.exam.subject}</strong></div>
+        <div><span>GURU</span><strong>{report.exam.teacherName}</strong></div>
+        <div><span>KELAS TUJUAN</span><strong>{report.exam.classes.map((item) => item.name).join(", ") || "—"}</strong></div>
+        <div><span>KKM</span><strong>{report.exam.kkm}</strong></div>
+      </section>
       <div className="teacher-stat-grid teacher-analysis-stats">{[
-        ["Nilai rata-rata", report.summary.average, "chart"],
-        ["Nilai tertinggi", report.summary.highest, "check"],
-        ["Nilai terendah", report.summary.lowest, "clock"],
-        ["Jumlah peserta", report.summary.participants, "students"],
-        ["Ketuntasan", `${report.summary.passRate}%`, "school"],
+        ["Nilai rata-rata", summary.average, "chart"],
+        ["Nilai tertinggi", summary.highest, "check"],
+        ["Nilai terendah", summary.lowest, "clock"],
+        ["Jumlah peserta", summary.participants, "students"],
+        ["Sudah mengerjakan", summary.submitted, "check"],
+        ["Belum mengerjakan", summary.pending, "clock"],
+        ["Ketuntasan", `${summary.passRate}%`, "school"],
       ].map(([label, value, icon]) => <article className="teacher-stat-card" key={label}><span className={`teacher-stat-icon ${icon}`}><TeacherIcon name={icon} /></span><div><small>{label}</small><strong>{value}</strong></div></article>)}</div>
-      <section className="teacher-panel teacher-results-table"><div className="teacher-panel-heading"><div><span>{visibleResults.length} HASIL</span><h2>Nilai Peserta</h2></div><div className="teacher-results-controls"><div className="teacher-results-filters">
-        <label>Kelas<select value={selectedClass} onChange={(event) => setSelectedClass(event.target.value)}>
-          <option value="">Semua Kelas</option>
-          {classes.map((classItem) => <option key={classItem.id} value={classItem.name}>{classItem.name}</option>)}
-        </select></label>
-        <label>Urutkan<select value={sortOrder} onChange={(event) => setSortOrder(event.target.value)}>
-          <option value="name-asc">Nama A-Z</option>
-          <option value="name-desc">Nama Z-A</option>
-          <option value="score-desc">Nilai Tertinggi</option>
-          <option value="score-asc">Nilai Terendah</option>
-          <option value="submitted-asc">Siswa Menyelesaikan Tercepat</option>
-          <option value="submitted-desc">Siswa Menyelesaikan Terakhir</option>
-        </select></label>
-      </div><div className="teacher-results-export"><button className="teacher-secondary-button" type="button" onClick={exportExcel} disabled={!visibleResults.length}>📊 Export Excel</button><button className="teacher-secondary-button" type="button" onClick={exportPdf} disabled={!visibleResults.length}>📄 Export PDF</button></div></div></div>
-      {exportError && <p className="teacher-alert error" role="alert">{exportError}</p>}
-      <div className="teacher-table-scroll"><table><thead><tr><th>Nama Siswa</th><th>Paket Ujian</th><th>Kelas</th><th>Nilai</th><th>Benar</th><th>Salah</th><th>Kosong</th><th>Status Lulus</th></tr></thead><tbody>
-        {visibleResults.map((result) => <tr key={result.resultId}><td data-label="Nama Siswa">{result.fullName}</td><td data-label="Paket Ujian"><a href={`/guru/ujian/${result.examId}/analisis`}>{result.examTitle}</a></td><td data-label="Kelas">{result.className}</td><td data-label="Nilai">{result.score}</td><td data-label="Benar">{result.correctCount}</td><td data-label="Salah">{result.wrongCount}</td><td data-label="Kosong">{result.unansweredCount}</td><td data-label="Status Lulus"><span className={`teacher-result-status ${result.passed ? "passed" : "failed"}`}>{result.passed ? "Lulus" : "Belum tuntas"}</span></td></tr>)}
-        {!visibleResults.length && <tr><td colSpan="8">Belum ada hasil ujian.</td></tr>}
-      </tbody></table></div></section>
+      <section className="teacher-panel teacher-results-table">
+        <div className="teacher-panel-heading">
+          <div><span>{visibleResults.length} PESERTA</span><h2>Nilai Siswa</h2></div>
+          <div className="teacher-results-controls">
+            <div className="teacher-results-filters">
+              <label>Pilih Kelas<select value={selectedClass} onChange={(event) => setSelectedClass(event.target.value)}>
+                <option value="">Semua Kelas</option>
+                {report.exam.classes.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+              </select></label>
+              <label>Urutkan Berdasarkan<select value={sortOrder} onChange={(event) => setSortOrder(event.target.value)}>
+                <option value="name-asc">Nama A-Z</option>
+                <option value="name-desc">Nama Z-A</option>
+                <option value="score-desc">Nilai Tertinggi</option>
+                <option value="score-asc">Nilai Terendah</option>
+                <option value="submitted-asc">Selesai Paling Awal</option>
+                <option value="submitted-desc">Selesai Paling Akhir</option>
+              </select></label>
+            </div>
+            <div className="teacher-results-export">
+              <button className="teacher-secondary-button" type="button" onClick={exportExcel} disabled={!submittedResults.length}>Export Excel</button>
+              <button className="teacher-secondary-button" type="button" onClick={exportPdf} disabled={!submittedResults.length}>Export PDF</button>
+            </div>
+          </div>
+        </div>
+        {exportError && <p className="teacher-alert error" role="alert">{exportError}</p>}
+        <div className="teacher-table-scroll"><table><thead><tr>
+          <th>No</th><th>Nama Siswa</th><th>Kelas</th><th>Nilai</th><th>KKM</th>
+          <th>Benar</th><th>Salah</th><th>Kosong</th><th>Status</th><th>Waktu Selesai</th><th>Aksi</th>
+        </tr></thead><tbody>
+          {visibleResults.map((result, index) => <tr key={result.studentId}>
+            <td data-label="No">{index + 1}</td>
+            <td data-label="Nama Siswa">{result.fullName}</td>
+            <td data-label="Kelas">{result.className}</td>
+            <td data-label="Nilai">{result.score ?? "—"}</td>
+            <td data-label="KKM">{result.kkm}</td>
+            <td data-label="Benar">{result.correctCount ?? "—"}</td>
+            <td data-label="Salah">{result.wrongCount ?? "—"}</td>
+            <td data-label="Kosong">{result.unansweredCount ?? "—"}</td>
+            <td data-label="Status"><span className={`teacher-result-status ${result.resultId ? result.passed ? "passed" : "failed" : "pending"}`}>
+              {result.resultId ? result.passed ? "Lulus" : "Perlu Remedial" : "Belum Mengerjakan"}
+            </span></td>
+            <td data-label="Waktu Selesai">{formatResultDate(result.submittedAt)}</td>
+            <td data-label="Aksi"><button type="button" className="teacher-secondary-button" disabled={!result.resultId || detailLoading} onClick={() => showResultDetail(result.studentId)}>Lihat Detail</button></td>
+          </tr>)}
+          {!visibleResults.length && <tr><td colSpan="11">Tidak ada peserta pada kelas ini.</td></tr>}
+        </tbody></table></div>
+      </section>
     </>}
+    {(detail || detailError || detailLoading) && <div className="teacher-modal-backdrop" role="presentation" onClick={() => { setDetail(null); setDetailError(""); }}>
+      <section className="teacher-panel teacher-result-detail-modal" role="dialog" aria-modal="true" aria-labelledby="teacher-result-detail-title" onClick={(event) => event.stopPropagation()}>
+        <header><div><span>DETAIL HASIL SISWA</span><h2 id="teacher-result-detail-title">{detail?.result.fullName ?? "Detail Hasil"}</h2></div><button type="button" aria-label="Tutup detail hasil" onClick={() => { setDetail(null); setDetailError(""); }}>×</button></header>
+        {detailLoading && <p className="teacher-empty">Memuat jawaban siswa...</p>}
+        {detailError && <p className="teacher-alert error" role="alert">{detailError}</p>}
+        {detail && <>
+          <dl className="teacher-result-detail-identity">
+            <div><dt>Email</dt><dd>{detail.result.email}</dd></div>
+            <div><dt>Sekolah</dt><dd>{detail.result.schoolName}</dd></div>
+            <div><dt>Kelas</dt><dd>{detail.result.className}</dd></div>
+            <div><dt>Ujian</dt><dd>{detail.exam.title}</dd></div>
+            <div><dt>Nilai akhir</dt><dd>{detail.result.score} / KKM {detail.result.kkm}</dd></div>
+            <div><dt>Benar / Salah / Kosong</dt><dd>{detail.result.correctCount} / {detail.result.wrongCount} / {detail.result.unansweredCount}</dd></div>
+            <div><dt>Waktu mulai</dt><dd>{formatResultDate(detail.result.startedAt)}</dd></div>
+            <div><dt>Waktu selesai</dt><dd>{formatResultDate(detail.result.submittedAt)}</dd></div>
+          </dl>
+          <div className="teacher-result-answer-list">{detail.answers.map((answer) => <article key={answer.questionId}>
+            <strong>{answer.position}. {answer.prompt}</strong>
+            <p><b>Jawaban siswa:</b> {answer.selectedLabel ? `${answer.selectedLabel}. ${answer.selectedContent}` : answer.answerText || "Tidak dijawab"}</p>
+            <p><b>Kunci jawaban:</b> {answer.options.length
+              ? answer.options.filter((option) => option.isCorrect).map((option) => `${option.label}. ${option.content}`).join(" · ")
+              : answer.answerKey || "Perlu penilaian manual"}</p>
+          </article>)}</div>
+        </>}
+      </section>
+    </div>}
   </TeacherShell>;
 }
 
@@ -2052,13 +2229,100 @@ function TeacherClasses({ user }) {
     <PageTitle eyebrow="KELAS MENGAJAR" title="Data Kelas" description="Daftar kelas yang ditugaskan administrator untuk Anda ajar." />
     {error && <div className="teacher-alert error" role="alert">{error}</div>}
     <section className="teacher-class-cards">
-      {classes.map((item) => <article className="teacher-panel" key={item.id}>
+      {classes.map((item) => <a className="teacher-panel teacher-class-card" key={item.id} href={`/guru/data-kelas/${encodeURIComponent(item.id)}`}>
         <span className="teacher-class-badge">{item.gradeLevel}</span>
         <div><h2>{item.name}</h2><p>{item.studentCount} siswa terdaftar</p></div>
-      </article>)}
+        <TeacherIcon name="arrow" />
+      </a>)}
       {loading && <p className="teacher-empty">Memuat daftar kelas...</p>}
       {!loading && !error && classes.length === 0 && <div className="teacher-panel teacher-empty-state"><strong>Belum ada kelas yang ditugaskan</strong><span>Hubungi administrator sekolah untuk mengatur kelas mengajar Anda.</span></div>}
     </section>
+  </TeacherShell>;
+}
+
+function TeacherClassRoster({ user, classId }) {
+  const [roster, setRoster] = useState(null);
+  const [selectedStudent, setSelectedStudent] = useState(null);
+  const [search, setSearch] = useState("");
+  const [sort, setSort] = useState("name-asc");
+  const [page, setPage] = useState(1);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
+  const pageSize = 25;
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    teacherApi.getClassRoster(classId, { page, pageSize, search, sort })
+      .then((data) => { if (active) setRoster(data); })
+      .catch((requestError) => { if (active) setError(requestError.message); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [classId, page, pageSize, search, sort]);
+  const totalPages = Math.max(1, Math.ceil((roster?.pagination.total ?? 0) / pageSize));
+  function updateSearch(value) {
+    setSearch(value);
+    setPage(1);
+    setError("");
+  }
+  return <TeacherShell active="Data Kelas" user={user}>
+    <PageTitle
+      eyebrow="DATA KELAS"
+      title={roster ? `Data Kelas ${roster.class.name}` : "Daftar Siswa"}
+      description="Informasi siswa yang terdaftar pada kelas yang ditugaskan kepada Anda."
+      action={<a className="teacher-back-link" href="/guru/data-kelas"><TeacherIcon name="back" /> Data Kelas</a>}
+    />
+    {error && <div className="teacher-alert error" role="alert">{error}</div>}
+    {roster && <>
+      <section className="teacher-panel teacher-class-overview">
+        <div><span>Sekolah</span><strong>{roster.class.schoolName}</strong></div>
+        <div><span>Jumlah Siswa</span><strong>{roster.class.studentCount}</strong></div>
+        <div><span>Guru</span><strong>{roster.class.teacherName}</strong></div>
+        <div><span>Mata Pelajaran</span><strong>{roster.class.subject}</strong></div>
+      </section>
+      <section className="teacher-panel teacher-results-table">
+        <div className="teacher-panel-heading">
+          <div><span>{roster.class.studentCount} SISWA TERDAFTAR</span><h2>Siswa {roster.class.name}</h2></div>
+          <div className="teacher-results-controls">
+            <div className="teacher-results-filters">
+              <label className="teacher-filter-search">Cari nama<input value={search} onChange={(event) => updateSearch(event.target.value)} placeholder="Nama siswa..." /></label>
+              <label>Urutkan<select value={sort} onChange={(event) => { setSort(event.target.value); setPage(1); }}>
+                <option value="name-asc">Nama A-Z</option>
+                <option value="name-desc">Nama Z-A</option>
+              </select></label>
+            </div>
+          </div>
+        </div>
+        <div className="teacher-table-scroll"><table><thead><tr><th>No</th><th>Nama Lengkap</th><th>Email</th><th>Kelas</th><th>Status Akun</th></tr></thead><tbody>
+          {roster.students.map((student, index) => <tr key={student.id}>
+            <td data-label="No">{(page - 1) * pageSize + index + 1}</td>
+            <td data-label="Nama Lengkap"><button className="teacher-student-name-button" type="button" onClick={() => setSelectedStudent(student)}>{student.fullName}</button></td>
+            <td data-label="Email">{student.email}</td>
+            <td data-label="Kelas">{student.className}</td>
+            <td data-label="Status Akun"><span className={`teacher-result-status ${student.isActive ? "passed" : "pending"}`}>{student.isActive ? "Aktif" : "Nonaktif"}</span></td>
+          </tr>)}
+          {!roster.students.length && <tr><td colSpan="5">Tidak ada siswa yang cocok dengan pencarian.</td></tr>}
+          {loading && <tr><td colSpan="5">Memuat siswa...</td></tr>}
+        </tbody></table></div>
+        {totalPages > 1 && <nav className="teacher-pagination" aria-label="Navigasi halaman siswa">
+          <button type="button" className="teacher-secondary-button" disabled={page <= 1 || loading} onClick={() => setPage((value) => value - 1)}>Sebelumnya</button>
+          <span>Halaman {page} dari {totalPages}</span>
+          <button type="button" className="teacher-secondary-button" disabled={page >= totalPages || loading} onClick={() => setPage((value) => value + 1)}>Berikutnya</button>
+        </nav>}
+      </section>
+    </>}
+    {loading && !roster && <p className="teacher-empty">Memuat data kelas...</p>}
+    {selectedStudent && <div className="teacher-modal-backdrop" role="presentation" onClick={() => setSelectedStudent(null)}>
+      <section className="teacher-panel teacher-student-detail-modal" role="dialog" aria-modal="true" aria-labelledby="teacher-student-detail-title" onClick={(event) => event.stopPropagation()}>
+        <header><div><span>DATA SISWA · READ ONLY</span><h2 id="teacher-student-detail-title">{selectedStudent.fullName}</h2></div><button type="button" aria-label="Tutup detail siswa" onClick={() => setSelectedStudent(null)}>×</button></header>
+        <dl className="teacher-result-detail-identity">
+          <div><dt>Nama Lengkap</dt><dd>{selectedStudent.fullName}</dd></div>
+          <div><dt>Email</dt><dd>{selectedStudent.email}</dd></div>
+          <div><dt>Sekolah</dt><dd>{selectedStudent.schoolName}</dd></div>
+          <div><dt>Kelas</dt><dd>{selectedStudent.className}</dd></div>
+          <div><dt>Status Akun</dt><dd>{selectedStudent.isActive ? "Aktif" : "Nonaktif"}</dd></div>
+        </dl>
+      </section>
+    </div>}
   </TeacherShell>;
 }
 
@@ -2149,7 +2413,15 @@ export default function TeacherPages({ path, search = "", user, onLogout }) {
   if (path === "/guru/jadwal-ujian" || path === "/guru/paket-ujian") return <ExamList user={account} schedule />;
   if (path === "/guru/peserta-ujian") return <TeacherParticipants user={account} />;
   if (path === "/guru/hasil-ujian") return <TeacherResults user={account} />;
+  const examResultsRoute = path.match(/^\/guru\/hasil-ujian\/([^/]+)$/);
+  if (examResultsRoute) {
+    return <TeacherExamResults user={account} examId={decodeURIComponent(examResultsRoute[1])} />;
+  }
   if (path === "/guru/data-kelas") return <TeacherClasses user={account} />;
+  const classRosterRoute = path.match(/^\/guru\/data-kelas\/([^/]+)$/);
+  if (classRosterRoute) {
+    return <TeacherClassRoster user={account} classId={decodeURIComponent(classRosterRoute[1])} />;
+  }
   if (path === "/guru/profil") return <TeacherProfile user={account} />;
   const examRoute = path.match(/^\/guru\/ujian\/([^/]+)(?:\/(preview|peserta|analisis|edit))?$/);
   if (examRoute) {

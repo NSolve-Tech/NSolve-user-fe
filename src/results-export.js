@@ -21,9 +21,19 @@ export function sortExamResults(results, order) {
     first.fullName.localeCompare(second.fullName, "id", { sensitivity: "base" });
   sorted.sort((first, second) => {
     if (order === "name-desc") return compareName(second, first);
-    if (order === "score-desc") return second.score - first.score || compareName(first, second);
-    if (order === "score-asc") return first.score - second.score || compareName(first, second);
+    if (order === "score-desc" || order === "score-asc") {
+      if (first.score === null || first.score === undefined) {
+        return second.score === null || second.score === undefined ? compareName(first, second) : 1;
+      }
+      if (second.score === null || second.score === undefined) return -1;
+      const difference = order === "score-desc"
+        ? second.score - first.score
+        : first.score - second.score;
+      return difference || compareName(first, second);
+    }
     if (order === "submitted-asc" || order === "submitted-desc") {
+      if (!first.submittedAt) return second.submittedAt ? 1 : compareName(first, second);
+      if (!second.submittedAt) return -1;
       const difference = Date.parse(first.submittedAt) - Date.parse(second.submittedAt);
       if (Number.isFinite(difference) && difference !== 0) {
         return order === "submitted-asc" ? difference : -difference;

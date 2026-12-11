@@ -6,9 +6,19 @@ export const teacherApi = {
   getSubjects: () => request("/api/teacher/subjects"),
   updateProfile: (data) => request("/api/teacher/profile", { method: "PUT", body: data }),
   getClasses: () => request("/api/teacher/classes"),
+  getClassRoster: (id, params = {}) => {
+    const query = new URLSearchParams(params);
+    return request(`/api/teacher/classes/${encodeURIComponent(id)}?${query}`);
+  },
   getAvailableClasses: () => request("/api/teacher/available-classes"),
   getParticipants: () => request("/api/teacher/participants"),
   getResults: () => request("/api/teacher/results"),
+  getExamResults: (id) => request(
+    `/api/teacher/exams/${encodeURIComponent(id)}/results`,
+  ),
+  getExamResultDetail: (examId, studentId) => request(
+    `/api/teacher/exams/${encodeURIComponent(examId)}/results/${encodeURIComponent(studentId)}`,
+  ),
   getRemedialRequests: () => request("/api/teacher/remedial-requests"),
   updateRemedialRequest: (id, status) => request(
     `/api/teacher/remedial-requests/${encodeURIComponent(id)}`,
