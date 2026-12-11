@@ -42,6 +42,18 @@ const pathTitles = {
   "/profil": "Profil Admin",
   "/pengawasan": "Aktivitas Pengawasan",
 };
+const schoolScopedPaths = new Set([
+  "/",
+  "/siswa",
+  "/guru",
+  "/admin",
+  "/kelas",
+  "/mapel",
+  "/ujian",
+  "/nilai",
+  "/pengawasan",
+  "/pengaturan",
+]);
 
 function initials(name = "") {
   return name.trim().split(/\s+/).slice(0, 2).map((part) => part[0] ?? "").join("").toUpperCase();
@@ -57,6 +69,12 @@ function Alert({ error, notice }) {
     {error && <p className="alert error" role="alert">{error}</p>}
     {notice && <p className="alert success" role="status">{notice}</p>}
   </>;
+}
+
+function StatusBadge({ active, variant, children }) {
+  const tone = variant ?? (active ? "active" : "inactive");
+  const label = children ?? (active ? "Aktif" : "Nonaktif");
+  return <span className={`status ${tone}`}>{label}</span>;
 }
 
 function Login({ onLogin }) {
@@ -92,12 +110,15 @@ function Login({ onLogin }) {
 function Shell({
   user,
   path,
+  pageTitle,
+  pageDescription,
   onLogout,
   children,
   schools,
   selectedSchoolId,
   onSchoolChange,
   isPlatformAdmin,
+  showSchoolSwitch,
   basePath,
 }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -110,7 +131,7 @@ function Shell({
     return () => document.removeEventListener("keydown", closeOnEscape);
   }, [mobileMenuOpen]);
   const activeSchool = schools.find((school) => school.id === selectedSchoolId);
-  const schoolName = activeSchool?.name ?? user.schoolName ?? "Sekolah";
+  const schoolName = activeSchool?.name ?? user.schoolName ?? "Pilih sekolah";
   return <div className="admin-app">
     {mobileMenuOpen && <button className="admin-drawer-backdrop" type="button" aria-label="Tutup menu" onClick={() => setMobileMenuOpen(false)} />}
     <aside className={`admin-sidebar ${mobileMenuOpen ? "mobile-open" : ""}`} id="admin-mobile-navigation">
@@ -141,18 +162,21 @@ function Shell({
         >
           <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16" /></svg>
         </button>
-        <div className="header-school"><span>⌂</span>{isPlatformAdmin
-          ? <select
-            className="school-selector"
-            aria-label="Pilih sekolah yang dikelola"
-            value={selectedSchoolId}
-            onChange={(event) => onSchoolChange(event.target.value)}
-          >
-            {schools.map((school) => <option key={school.id} value={school.id}>
-              {school.name}{school.isActive === false ? " (Nonaktif)" : ""}
-            </option>)}
-          </select>
-          : schoolName}</div>
+        <div className="header-school"><span aria-hidden="true">⌂</span>
+          {isPlatformAdmin && activeSchool
+            ? <>
+              <span className="header-school-identity">
+                <strong>{activeSchool.name}</strong>
+                <small>Kode Sekolah: {activeSchool.id}</small>
+              </span>
+              {showSchoolSwitch && <button
+                className="school-change-button"
+                type="button"
+                onClick={() => onSchoolChange("")}
+              >Ganti Sekolah</button>}
+            </>
+            : schoolName}
+        </div>
         <div className="account">
           <span><strong>{user.fullName}</strong><small>{roleLabels[user.role] ?? "Admin"}</small></span>
           <span className="admin-mobile-bell" aria-label="Notifikasi"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9ZM10 21h4" /></svg></span>
@@ -161,11 +185,64 @@ function Shell({
         </div>
       </header>
       <main className="content">
-        <div className="page-title"><div><span>ADMINISTRASI SEKOLAH</span><h1>{pathTitles[path] ?? "Dashboard Admin"}</h1></div></div>
+        <div className={`page-title ${pageDescription ? "page-title-with-description" : ""}`}>
+          <div>
+            <span>ADMINISTRASI SEKOLAH</span>
+            <h1>{pageTitle ?? pathTitles[path] ?? "Dashboard Admin"}</h1>
+            {pageDescription && <p className="page-title-description">{pageDescription}</p>}
+          </div>
+        </div>
         {children}
       </main>
     </div>
   </div>;
+}
+
+function SchoolPickerPage({ schools, onSelect, error }) {
+  const [search, setSearch] = useState("");
+  const activeSchools = schools.filter((school) => school.isActive !== false);
+  const normalizedSearch = search.trim().toLocaleLowerCase("id");
+  const visibleSchools = activeSchools.filter((school) =>
+    `${school.name} ${school.id}`.toLocaleLowerCase("id").includes(normalizedSearch));
+
+  return <>
+    <Alert error={error} />
+    <section className="school-picker-toolbar">
+      <label>
+        Cari Sekolah
+        <input
+          type="search"
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+          placeholder="Cari nama atau kode sekolah"
+        />
+      </label>
+    </section>
+    {visibleSchools.length
+      ? <div className="school-picker-grid">
+        {visibleSchools.map((school) => <article className="school-picker-card" key={school.id}>
+          <header>
+            <span className="school-picker-icon" aria-hidden="true">⌂</span>
+            <StatusBadge active={school.isActive} />
+          </header>
+          <h2>{school.name}</h2>
+          <div className="school-picker-code"><span>Kode Sekolah</span><code>{school.id}</code></div>
+          <div className="school-picker-counts">
+            <div><strong>{school.studentCount ?? "—"}</strong><span>Jumlah Siswa</span></div>
+            <div><strong>{school.teacherCount ?? "—"}</strong><span>Jumlah Guru</span></div>
+          </div>
+          <button className="primary" type="button" onClick={() => onSelect(school.id)}>
+            Buka Data <span aria-hidden="true">→</span>
+          </button>
+        </article>)}
+      </div>
+      : <section className="panel school-picker-empty">
+        <h2>{activeSchools.length ? "Sekolah tidak ditemukan" : "Belum ada sekolah aktif"}</h2>
+        <p>{activeSchools.length
+          ? "Ubah kata kunci pencarian sekolah."
+          : "Sekolah aktif yang dapat dikelola akan tampil di sini."}</p>
+      </section>}
+  </>;
 }
 
 function Dashboard({ basePath }) {
@@ -454,7 +531,7 @@ function UserPage({ role, title, currentUser, schoolName }) {
           <td data-label="Email">{item.email}</td>
           {role === "student" && <td data-label="Kelas">{item.className ?? "Belum ditetapkan"}</td>}
           {role === "teacher" && <><td data-label="Mata Pelajaran">{item.subject ?? "—"}</td><td data-label="Kelas Mengajar">{(item.teacherClasses ?? []).map((value) => value.name).join(", ") || "Belum ditugaskan"}</td></>}
-          <td data-label="Status"><span className={`status ${item.isActive ? "active" : "inactive"}`}>{item.isActive ? "Aktif" : "Nonaktif"}</span></td>
+          <td data-label="Status"><StatusBadge active={item.isActive} /></td>
           <td data-label="Terdaftar">{new Date(item.createdAt).toLocaleDateString("id-ID")}</td>
           <td data-label="Aksi"><div className="row-actions"><button className="secondary" onClick={() => setProfile(item)}>Profil</button><button className="secondary" onClick={() => setEditing(item)}>Ubah</button><button className="secondary" onClick={() => resetPassword(item)} disabled={item.id === currentUser.id}>Atur Ulang Kata Sandi</button><button className="danger" onClick={() => deleteUser(item)}>Hapus</button></div></td>
         </tr>)}
@@ -474,21 +551,88 @@ function UserPage({ role, title, currentUser, schoolName }) {
   </>;
 }
 
-function ClassesPage() {
+function ClassesPage({ user, isPlatformAdmin, selectedSchoolId }) {
   const [classes, setClasses] = useState([]);
+  const [schools, setSchools] = useState([]);
+  const [schoolFilter, setSchoolFilter] = useState(
+    isPlatformAdmin ? selectedSchoolId : user.schoolId,
+  );
+  const [gradeFilter, setGradeFilter] = useState("");
+  const [search, setSearch] = useState("");
   const [editing, setEditing] = useState(null);
+  const [selectedClass, setSelectedClass] = useState(null);
+  const [detailTab, setDetailTab] = useState("students");
+  const [detailUsers, setDetailUsers] = useState({ students: [], teachers: [] });
+  const [detailLoading, setDetailLoading] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(true);
-  async function load() { setClasses((await adminApi.classes()).classes); }
+
+  async function load(nextSchoolFilter = schoolFilter) {
+    setLoading(true);
+    setError("");
+    try {
+      const { schools: schoolValues } = await adminApi.schools();
+      const schoolId = isPlatformAdmin ? selectedSchoolId : nextSchoolFilter;
+      const visibleSchools = schoolValues.filter((school) => school.id === schoolId);
+      const classData = await Promise.all(visibleSchools.map((school) => adminApi.classes(school.id)));
+      setSchools(schoolValues);
+      setClasses(classData.flatMap(({ classes: values }, index) => values.map((item) => ({
+        ...item,
+        schoolId: visibleSchools[index].id,
+        schoolName: visibleSchools[index].name,
+      }))));
+    } catch (requestError) {
+      setError(requestError.message);
+    } finally {
+      setLoading(false);
+    }
+  }
+
   useEffect(() => {
+    void load(isPlatformAdmin ? selectedSchoolId : user.schoolId);
+  }, [isPlatformAdmin, selectedSchoolId, user.schoolId]);
+
+  useEffect(() => {
+    if (!selectedClass) return undefined;
     let active = true;
-    adminApi.classes().then(({ classes: values }) => { if (active) setClasses(values); })
-      .catch((requestError) => { if (active) setError(requestError.message); })
-      .finally(() => { if (active) setLoading(false); });
+    setDetailLoading(true);
+    setDetailUsers({ students: [], teachers: [] });
+    Promise.all([
+      adminApi.users("student", selectedClass.schoolId),
+      adminApi.users("teacher", selectedClass.schoolId),
+    ]).then(([studentData, teacherData]) => {
+      if (!active) return;
+      setDetailUsers({
+        students: studentData.users.filter((student) => student.classId === selectedClass.id),
+        teachers: teacherData.users.filter((teacher) =>
+          (teacher.teacherClasses ?? []).some((item) => item.id === selectedClass.id)),
+      });
+    }).catch((requestError) => {
+      if (active) setError(requestError.message);
+    }).finally(() => {
+      if (active) setDetailLoading(false);
+    });
     return () => { active = false; };
-  }, []);
+  }, [selectedClass]);
+
+  const filteredClasses = useMemo(() => classes.filter((item) =>
+    (!gradeFilter || item.gradeLevel === gradeFilter) &&
+    item.name.toLocaleLowerCase("id").includes(search.trim().toLocaleLowerCase("id"))),
+  [classes, gradeFilter, search]);
+  const gradeGroups = useMemo(() => {
+    const groups = new Map();
+    for (const item of filteredClasses) {
+      if (!groups.has(item.gradeLevel)) groups.set(item.gradeLevel, []);
+      groups.get(item.gradeLevel).push(item);
+    }
+    const gradeOrder = { X: 1, XI: 2, XII: 3 };
+    return [...groups.entries()].sort(([first], [second]) =>
+      (gradeOrder[first] ?? 4) - (gradeOrder[second] ?? 4) ||
+      first.localeCompare(second, "id", { sensitivity: "base" }));
+  }, [filteredClasses]);
+
   async function save(event) {
     event.preventDefault();
     setSaving(true); setError(""); setNotice("");
@@ -496,35 +640,160 @@ function ClassesPage() {
       await adminApi.saveClass(editing.id, {
         name: editing.name,
         gradeLevel: editing.gradeLevel,
-      });
-      await load(); setEditing(null); setNotice("Data kelas berhasil disimpan.");
+      }, editing.schoolId);
+      await load(schoolFilter);
+      setSelectedClass((current) => current?.id === editing.id ? null : current);
+      setEditing(null); setNotice("Data kelas berhasil disimpan.");
     } catch (requestError) { setError(requestError.message); }
     finally { setSaving(false); }
   }
   async function remove(item) {
     if (!window.confirm(`Hapus kelas ${item.name}? Data penugasan kelas untuk siswa dan guru serta target kelas pada ujian akan dihapus. Akun siswa, guru, dan paket ujian tetap ada.`)) return;
     try {
-      await adminApi.deleteClass(item.id); setClasses((current) => current.filter((value) => value.id !== item.id));
+      await adminApi.deleteClass(item.id, item.schoolId);
+      setSelectedClass((current) => current?.id === item.id ? null : current);
+      await load(schoolFilter);
       setNotice("Kelas berhasil dihapus."); setError("");
     } catch (requestError) { setError(requestError.message); }
   }
   return <>
+    <div className="page-intro"><p>Kelola dan pantau kelas berdasarkan sekolah serta jenjang.</p></div>
     <Alert error={error} notice={notice} />
-    <div className="toolbar"><p>Tambahkan kelas sesuai struktur sekolah. Kelas nonaktif tidak muncul pada pendaftaran siswa.</p><button className="primary" onClick={() => setEditing({ id: null, name: "", gradeLevel: "X" })}>+ Tambah Kelas</button></div>
-    <section className="panel table-panel"><div className="table-scroll"><table><thead><tr><th>Kelas</th><th>Jenjang</th><th>Jumlah Siswa</th><th>Jumlah Guru</th><th>Aksi</th></tr></thead><tbody>
-      {classes.map((item) => <tr key={item.id}><td data-label="Kelas"><strong>{item.name}</strong></td><td data-label="Jenjang">{item.gradeLevel}</td><td data-label="Jumlah Siswa">{item.studentCount}</td><td data-label="Jumlah Guru">{item.teacherCount}</td><td data-label="Aksi"><div className="row-actions"><span className={`status ${item.isActive ? "active" : "inactive"}`}>{item.isActive ? "Aktif" : "Nonaktif"}</span><button className="secondary" onClick={() => setEditing({ ...item })}>Ubah</button><button className="secondary" onClick={async () => {
-        try {
-          await adminApi.setClassActive(item.id, !item.isActive);
-          await load();
-          setNotice(`Kelas ${item.name} ${item.isActive ? "dinonaktifkan" : "diaktifkan"}.`);
-          setError("");
-        } catch (requestError) { setError(requestError.message); }
-      }}>{item.isActive ? "Nonaktifkan" : "Aktifkan"}</button><button className="danger" onClick={() => remove(item)}>Hapus</button></div></td></tr>)}
-      {!loading && !classes.length && <tr><td colSpan="5">Belum ada kelas.</td></tr>}
-      {loading && <tr><td colSpan="5">Memuat data...</td></tr>}
-    </tbody></table></div></section>
+    <section className="panel class-filter-panel">
+      <div className="class-filter-grid">
+        <label>Sekolah        <select
+          value={schoolFilter}
+          disabled
+          onChange={(event) => {
+            const nextSchool = event.target.value;
+            setSchoolFilter(nextSchool);
+            setSelectedClass(null);
+            void load(nextSchool);
+          }}
+        >
+          {schools.filter((school) => school.id === (isPlatformAdmin ? selectedSchoolId : user.schoolId))
+            .map((school) => <option key={school.id} value={school.id}>{school.name}</option>)}
+        </select></label>
+        <label>Jenjang<select value={gradeFilter} onChange={(event) => setGradeFilter(event.target.value)}>
+          <option value="">Semua Jenjang</option>
+          {[...new Set(classes.map((item) => item.gradeLevel))].sort().map((grade) =>
+            <option key={grade} value={grade}>Kelas {grade}</option>)}
+        </select></label>
+        <label className="class-search-field">Pencarian Kelas<input
+          type="search"
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+          placeholder="Cari nama kelas"
+        /></label>
+        <button className="primary class-add-button" type="button" onClick={() => setEditing({
+          id: null,
+          name: "",
+          gradeLevel: gradeFilter || "X",
+          schoolId: isPlatformAdmin ? selectedSchoolId : user.schoolId,
+        })}>+ Tambah Kelas</button>
+      </div>
+    </section>
+
+    {loading ? <section className="panel class-empty-state"><span className="loading-mark">⌂</span><p>Memuat data kelas...</p></section>
+      : !filteredClasses.length ? <section className="panel class-empty-state">
+        <span className="loading-mark">⌂</span>
+        <h2>{classes.length ? "Kelas tidak ditemukan" : "Belum ada kelas"}</h2>
+        <p>{classes.length ? "Ubah filter atau kata kunci pencarian." : "Tambahkan kelas untuk mulai mengelola siswa dan guru."}</p>
+      </section>
+        : <div className="class-grade-groups">{gradeGroups.map(([grade, items]) => <section className="class-grade-group" key={grade}>
+          <div className="class-grade-heading"><div><span>JENJANG</span><h2>Kelas {grade}</h2></div><span>{items.length} Kelas</span></div>
+          <div className="class-card-grid">{items.map((item) => <article className="admin-class-card" key={`${item.schoolId}:${item.id}`}>
+            <header className="admin-class-card-header">
+              <span className="class-grade-icon">{grade}</span>
+              <div className="admin-class-title"><h3>{item.name}</h3></div>
+            </header>
+            <div className="admin-class-metrics">
+              <div><strong>{item.studentCount}</strong><span>Siswa</span></div>
+              <div><strong>{item.teacherCount}</strong><span>Guru Pengajar</span></div>
+            </div>
+            <div className="class-status-actions">
+              <div className="class-status-column">
+                <span>STATUS</span>
+                <StatusBadge active={item.isActive} />
+              </div>
+              <div className="class-actions-column">
+                <span>AKSI</span>
+                <details className="class-actions-menu">
+                  <summary aria-label={`Aksi kelas ${item.name}`} title="Aksi lainnya">⋯</summary>
+                  <div className="class-actions-popover">
+                    <button type="button" onClick={() => setEditing({ ...item })}>Ubah</button>
+                    <button type="button" onClick={async () => {
+                      try {
+                        await adminApi.setClassActive(item.id, !item.isActive, item.schoolId);
+                        await load(schoolFilter);
+                        setSelectedClass((current) => current?.id === item.id
+                          ? { ...current, isActive: !item.isActive }
+                          : current);
+                        setNotice(`Kelas ${item.name} ${item.isActive ? "dinonaktifkan" : "diaktifkan"}.`);
+                        setError("");
+                      } catch (requestError) { setError(requestError.message); }
+                    }}>{item.isActive ? "Nonaktifkan" : "Aktifkan"}</button>
+                    <button className="class-delete-action" type="button" onClick={() => remove(item)}>Hapus</button>
+                  </div>
+                </details>
+              </div>
+            </div>
+            <button className="secondary class-detail-button" type="button" onClick={() => {
+              setSelectedClass(item);
+              setDetailTab("students");
+            }}>Lihat Detail <span aria-hidden="true">→</span></button>
+          </article>)}</div>
+        </section>)}</div>}
+
+    {selectedClass && <section className="panel class-detail-panel">
+      <header className="class-detail-header">
+        <div><span>DETAIL KELAS</span><h2>{selectedClass.name}</h2><p>{selectedClass.schoolName}</p></div>
+        <button className="secondary" type="button" onClick={() => setSelectedClass(null)}>Tutup Detail</button>
+      </header>
+      <div className="class-detail-summary">
+        <div><span>Jenjang</span><strong>Kelas {selectedClass.gradeLevel}</strong></div>
+        <div><span>Jumlah Siswa</span><strong>{selectedClass.studentCount}</strong></div>
+        <div><span>Jumlah Guru</span><strong>{selectedClass.teacherCount}</strong></div>
+        <div><span>Status</span><strong>{selectedClass.isActive ? "Aktif" : "Nonaktif"}</strong></div>
+      </div>
+      <div className="class-detail-tabs" role="tablist" aria-label="Informasi kelas">
+        <button type="button" role="tab" aria-selected={detailTab === "students"} onClick={() => setDetailTab("students")}>Daftar Siswa <span>{detailUsers.students.length}</span></button>
+        <button type="button" role="tab" aria-selected={detailTab === "teachers"} onClick={() => setDetailTab("teachers")}>Guru Pengajar <span>{detailUsers.teachers.length}</span></button>
+      </div>
+      {detailLoading ? <p className="empty class-detail-empty">Memuat anggota kelas...</p>
+        : detailTab === "students" ? <div className="table-scroll class-detail-table" role="tabpanel">
+          <table><thead><tr><th>Nama</th><th>Email</th><th>Status</th></tr></thead><tbody>
+            {detailUsers.students.map((student) => <tr key={student.id}>
+              <td data-label="Nama"><strong>{student.fullName}</strong></td>
+              <td data-label="Email">{student.email}</td>
+              <td data-label="Status"><StatusBadge active={student.isActive} /></td>
+            </tr>)}
+            {!detailUsers.students.length && <tr><td colSpan="3">Belum ada siswa yang terdaftar di kelas ini.</td></tr>}
+          </tbody></table>
+        </div> : <div className="table-scroll class-detail-table" role="tabpanel">
+          <table><thead><tr><th>Nama Guru</th><th>Mata Pelajaran</th><th>Status</th></tr></thead><tbody>
+            {detailUsers.teachers.map((teacher) => <tr key={teacher.id}>
+              <td data-label="Nama Guru"><strong>{teacher.fullName}</strong></td>
+              <td data-label="Mata Pelajaran">{teacher.subject || "—"}</td>
+              <td data-label="Status"><StatusBadge active={teacher.isActive} /></td>
+            </tr>)}
+            {!detailUsers.teachers.length && <tr><td colSpan="3">Belum ada guru yang ditugaskan ke kelas ini.</td></tr>}
+          </tbody></table>
+        </div>}
+    </section>}
+
     {editing && <div className="modal-backdrop"><form className="modal-card" onSubmit={save}>
-      <header><div><span>DATA SEKOLAH</span><h2>{editing.id ? "Ubah Kelas" : "Tambah Kelas"}</h2></div><button type="button" onClick={() => setEditing(null)}>×</button></header>
+      <header><div><span>DATA KELAS</span><h2>{editing.id ? "Ubah Kelas" : "Tambah Kelas"}</h2></div><button type="button" onClick={() => setEditing(null)}>×</button></header>
+      {isPlatformAdmin &&       <label>Sekolah<select
+        value={editing.schoolId}
+        onChange={(event) => setEditing({ ...editing, schoolId: event.target.value })}
+        disabled
+        required
+      >
+        <option value="">Pilih sekolah</option>
+        {schools.filter((school) => school.id === selectedSchoolId)
+          .map((school) => <option key={school.id} value={school.id}>{school.name}</option>)}
+      </select></label>}
       <label>Jenjang<select value={editing.gradeLevel} onChange={(event) => setEditing({ ...editing, gradeLevel: event.target.value })}><option>X</option><option>XI</option><option>XII</option></select></label>
       <label>Nama Kelas<input value={editing.name} onChange={(event) => setEditing({ ...editing, name: event.target.value })} required minLength="1" maxLength="60" placeholder="Contoh: XI F 1 atau XII IPA 2" /></label>
       <footer><button className="secondary" type="button" onClick={() => setEditing(null)}>Batal</button><button className="primary" disabled={saving}>{saving ? "Menyimpan..." : "Simpan"}</button></footer>
@@ -606,9 +875,9 @@ function SchoolApplicationsPage() {
           <td data-label="NPSN">{item.npsn}</td><td data-label="Jenjang">{item.educationLevel}</td>
           <td data-label="Penanggung Jawab">{item.representativeName}<small>{item.representativeEmail}</small></td>
           <td data-label="Tanggal">{new Date(item.submittedAt).toLocaleDateString("id-ID")}</td>
-          <td data-label="Status"><span className={`status ${item.status === "approved" ? "active" : item.status === "rejected" ? "inactive" : "pending"}`}>{{
+          <td data-label="Status"><StatusBadge variant={item.status === "approved" ? "active" : item.status === "rejected" ? "inactive" : "pending"}>{{
             pending: "Menunggu", in_review: "Ditinjau", approved: "Disetujui", rejected: "Ditolak",
-          }[item.status] ?? item.status}</span></td>
+          }[item.status] ?? item.status}</StatusBadge></td>
           <td data-label="Aksi"><div className="row-actions">
             <button className="secondary" type="button" onClick={() => setSelected(item)}>Detail</button>
             {["pending", "in_review"].includes(item.status) && <>
@@ -732,7 +1001,7 @@ function ExamsPage() {
   return <>
     <Alert error={error} notice={notice} />
     <section className="panel table-panel"><div className="table-scroll"><table><thead><tr><th>Judul Ujian</th><th>Mata Pelajaran</th><th>Guru</th><th>Kelas Tujuan</th><th>Status</th><th>Mulai</th><th>Selesai</th><th>Token</th><th>Aksi</th></tr></thead><tbody>
-      {exams.map((exam) => <tr key={exam.id}><td data-label="Judul Ujian"><strong>{exam.title}</strong><small>{exam.questionCount} soal</small></td><td data-label="Mata Pelajaran">{exam.subject}</td><td data-label="Guru">{exam.teacherName ?? "—"}</td><td data-label="Kelas Tujuan">{exam.classes.join(", ") || "—"}</td><td data-label="Status"><span className="status active">{exam.status}</span></td><td data-label="Mulai">{new Date(exam.opensAt).toLocaleString("id-ID")}</td><td data-label="Selesai">{new Date(exam.closesAt).toLocaleString("id-ID")}</td>
+      {exams.map((exam) => <tr key={exam.id}><td data-label="Judul Ujian"><strong>{exam.title}</strong><small>{exam.questionCount} soal</small></td><td data-label="Mata Pelajaran">{exam.subject}</td><td data-label="Guru">{exam.teacherName ?? "—"}</td><td data-label="Kelas Tujuan">{exam.classes.join(", ") || "—"}</td>      <td data-label="Status"><StatusBadge variant="active">{exam.status}</StatusBadge></td><td data-label="Mulai">{new Date(exam.opensAt).toLocaleString("id-ID")}</td><td data-label="Selesai">{new Date(exam.closesAt).toLocaleString("id-ID")}</td>
         <td data-label="Token">{exam.publishedAt ? <div className="row-actions"><code>{exam.code}</code><button className="secondary" type="button" onClick={() => copyToken(exam.code)}>{copiedToken === exam.code ? "Tersalin" : "Salin"}</button></div> : "Belum dipublish"}</td>
         <td data-label="Aksi">{exam.publishedAt && <button className="secondary" type="button" onClick={() => setEditingToken({ id: exam.id, title: exam.title, code: exam.code })}>Ubah Token</button>}</td>
       </tr>)}
@@ -829,7 +1098,7 @@ function SchoolsPage({ schools, selectedSchoolId, onSchoolsChange, onSchoolChang
         <td data-label="Sekolah"><strong>{school.name}</strong></td><td data-label="Kode"><code>{school.id}</code></td>
         <td data-label="Alamat">{school.address || "—"}</td><td data-label="Email">{school.email || "—"}</td>
         <td data-label="Guru">{school.teacherCount ?? 0}</td><td data-label="Siswa">{school.studentCount ?? 0}</td><td data-label="Kelas">{school.classCount ?? 0}</td>
-        <td data-label="Status"><span className={`status ${school.isActive ? "active" : "inactive"}`}>{school.isActive ? "Aktif" : "Nonaktif"}</span></td>
+        <td data-label="Status"><StatusBadge active={school.isActive} /></td>
         <td data-label="Aksi"><div className="row-actions">
           <button className="secondary" type="button" onClick={() => onSchoolChange(school.id)}>Kelola</button>
           <button className="secondary" type="button" onClick={() => setEditing({ ...school, isNew: false })}>Ubah</button>
@@ -941,40 +1210,46 @@ function AdminProfile({ user, onProfileUpdated }) {
 function ResultsPage({ user, selectedSchoolId, isPlatformAdmin }) {
   const initialSchool = isPlatformAdmin ? selectedSchoolId : user.schoolId;
   const [results, setResults] = useState([]);
+  const [exams, setExams] = useState([]);
   const [schoolOptions, setSchoolOptions] = useState([]);
   const [classOptions, setClassOptions] = useState([]);
-  const [schoolFilter, setSchoolFilter] = useState(initialSchool || "all");
+  const [schoolFilter, setSchoolFilter] = useState(initialSchool);
   const [classFilter, setClassFilter] = useState("");
+  const [subjectFilter, setSubjectFilter] = useState("");
+  const [examFilter, setExamFilter] = useState("");
+  const [examSearch, setExamSearch] = useState("");
   const [sortOrder, setSortOrder] = useState("name-asc");
+  const [selectedResult, setSelectedResult] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [exportError, setExportError] = useState("");
 
   useEffect(() => {
     let active = true;
-    Promise.all([adminApi.results(isPlatformAdmin), adminApi.schools()])
-      .then(async ([resultData, schoolData]) => {
-        const classData = await Promise.all(schoolData.schools.map((school) =>
-          adminApi.classes(isPlatformAdmin ? school.id : undefined)));
+    Promise.all([adminApi.results(), adminApi.schools(), adminApi.classes(), adminApi.exams()])
+      .then(([resultData, schoolData, classData, examData]) => {
         if (!active) return;
+        const visibleSchools = schoolData.schools.filter((school) =>
+          school.id === initialSchool);
         setResults(resultData.results);
-        setSchoolOptions(schoolData.schools);
-        setClassOptions(classData.flatMap((item, index) => item.classes.map((classItem) => ({
+        setExams(examData.exams);
+        setSchoolOptions(visibleSchools);
+        setClassOptions(classData.classes.map((classItem) => ({
           ...classItem,
-          schoolId: schoolData.schools[index].id,
-          schoolName: schoolData.schools[index].name,
-        }))));
+          schoolId: initialSchool,
+          schoolName: visibleSchools[0]?.name ?? user.schoolName ?? "Sekolah",
+        })));
       })
       .catch((requestError) => { if (active) setError(requestError.message); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [isPlatformAdmin]);
+  }, [initialSchool, user.schoolName]);
 
   const schoolResults = useMemo(() => results.filter((result) =>
-    schoolFilter === "all" || result.schoolId === schoolFilter), [results, schoolFilter]);
+    result.schoolId === schoolFilter), [results, schoolFilter]);
   const classes = useMemo(() => {
     return classOptions
-      .filter((classItem) => schoolFilter === "all" || classItem.schoolId === schoolFilter)
+      .filter((classItem) => classItem.schoolId === schoolFilter)
       .map((classItem) => ({
         ...classItem,
         value: `${classItem.schoolId}:${classItem.id}`,
@@ -984,25 +1259,50 @@ function ResultsPage({ user, selectedSchoolId, isPlatformAdmin }) {
         first.name.localeCompare(second.name, "id", { sensitivity: "base" }) ||
         first.schoolName.localeCompare(second.schoolName, "id", { sensitivity: "base" }));
   }, [classOptions, schoolFilter]);
+  const scopedResults = useMemo(() => schoolResults.filter((result) =>
+    !classFilter || `${result.schoolId}:${result.classId}` === classFilter),
+  [schoolResults, classFilter]);
+  const subjectOptions = useMemo(() => [...new Set(exams
+    .map((exam) => exam.subject).filter(Boolean))]
+    .sort((first, second) => first.localeCompare(second, "id", { sensitivity: "base" })),
+  [exams]);
+  const subjectResults = useMemo(() => scopedResults.filter((result) =>
+    !subjectFilter || result.subject === subjectFilter), [scopedResults, subjectFilter]);
+  const examOptions = useMemo(() => exams
+    .filter((exam) => !subjectFilter || exam.subject === subjectFilter)
+    .sort((first, second) => first.title.localeCompare(second.title, "id", { sensitivity: "base" })),
+  [exams, subjectFilter]);
+  const selectedExam = exams.find((exam) => exam.id === examFilter);
+  const visibleExamCards = exams.filter((exam) =>
+    `${exam.title} ${exam.subject ?? ""} ${exam.classes?.join(" ") ?? ""}`
+      .toLocaleLowerCase("id").includes(examSearch.trim().toLocaleLowerCase("id")));
   const visibleResults = useMemo(() => sortExamResults(
-    schoolResults.filter((result) =>
-      !classFilter || `${result.schoolId}:${result.classId}` === classFilter),
+    subjectResults.filter((result) => result.examId === examFilter),
     sortOrder,
-  ), [schoolResults, classFilter, sortOrder]);
+  ), [subjectResults, examFilter, sortOrder]);
+  const examClassOptions = useMemo(() => classes.filter((classItem) =>
+    selectedExam?.classes?.includes(classItem.name)), [classes, selectedExam]);
+  const scoreValues = visibleResults
+    .map((result) => Number(result.score))
+    .filter(Number.isFinite);
+  const averageScore = scoreValues.length
+    ? (scoreValues.reduce((total, score) => total + score, 0) / scoreValues.length).toFixed(1)
+    : "—";
+  const passingCount = visibleResults.filter((result) =>
+    Number(result.score) >= Number(result.kkm)).length;
+  const remedialCount = visibleResults.length - passingCount;
 
   async function exportExcel() {
     setExportError("");
     try {
       const subjects = [...new Set(visibleResults.map((result) => result.subject))];
       const subject = subjects.length === 1 ? subjects[0] : "Semua-Mapel";
-      const schoolName = schoolFilter === "all"
-        ? "Semua-Sekolah"
-        : schoolOptions.find((school) => school.id === schoolFilter)?.name ?? "Sekolah";
+      const schoolName = schoolOptions.find((school) => school.id === schoolFilter)?.name ?? "Sekolah";
       const className = classes.find((item) => item.value === classFilter)?.name ?? "Semua-Kelas";
       await exportResultsToExcel(
         visibleResults,
-        `Nilai_${safeFilePart(subject)}_${safeFilePart(schoolName)}_${safeFilePart(className)}.xlsx`,
-        { includeSchool: schoolFilter === "all" },
+        `Nilai_${safeFilePart(selectedExam?.title ?? "Ujian")}_${safeFilePart(subject)}_${safeFilePart(className)}.xlsx`,
+        { includeSchool: false },
       );
     } catch (exportRequestError) {
       setExportError(exportRequestError.message);
@@ -1012,72 +1312,178 @@ function ResultsPage({ user, selectedSchoolId, isPlatformAdmin }) {
   function exportPdf() {
     setExportError("");
     try {
-      const schoolName = schoolFilter === "all"
-        ? "Semua Sekolah"
-        : schoolOptions.find((school) => school.id === schoolFilter)?.name ?? "Sekolah";
+      const schoolName = schoolOptions.find((school) => school.id === schoolFilter)?.name ?? "Sekolah";
       const className = classes.find((item) => item.value === classFilter)?.name ?? "Semua Kelas";
       printResultsReport({
-        title: "Rekap Nilai Ujian",
+        title: selectedExam?.title ?? "Rekap Nilai Ujian",
         subtitle: `Sekolah: ${schoolName} · Kelas: ${className} · ${visibleResults.length} hasil`,
         results: visibleResults,
-        includeSchool: schoolFilter === "all",
+        includeSchool: false,
       });
     } catch (exportRequestError) {
       setExportError(exportRequestError.message);
     }
   }
 
-  return <section className="panel results-export-panel">
-    <div className="toolbar results-toolbar">
-      <div className="results-filters">
-        {isPlatformAdmin && <label>Sekolah<select value={schoolFilter} onChange={(event) => {
-          setSchoolFilter(event.target.value);
-          setClassFilter("");
-        }}>
-          <option value="all">Semua Sekolah</option>
-          {schoolOptions.map((school) => <option key={school.id} value={school.id}>{school.name}</option>)}
-        </select></label>}
-        <label>Kelas<select value={classFilter} onChange={(event) => setClassFilter(event.target.value)}>
-          <option value="">Semua Kelas</option>
-          {classes.map((classItem) => <option key={classItem.value} value={classItem.value}>
-            {classItem.name}{schoolFilter === "all" ? ` · ${classItem.schoolName}` : ""}
-          </option>)}
-        </select></label>
-        <label>Urutkan<select value={sortOrder} onChange={(event) => setSortOrder(event.target.value)}>
-          <option value="name-asc">Nama A-Z</option>
-          <option value="name-desc">Nama Z-A</option>
-          <option value="score-desc">Nilai Tertinggi</option>
-          <option value="score-asc">Nilai Terendah</option>
-          <option value="submitted-asc">Selesai Paling Cepat</option>
-          <option value="submitted-desc">Selesai Paling Akhir</option>
-        </select></label>
-      </div>
-      <div className="results-export-actions">
-        <button className="primary" type="button" onClick={exportExcel} disabled={!visibleResults.length}>📊 Export Excel</button>
-        <button className="secondary" type="button" onClick={exportPdf} disabled={!visibleResults.length}>📄 Export PDF</button>
-      </div>
-    </div>
+  return <section className="results-page">
     <Alert error={error || exportError} />
-    {loading ? <p className="empty">Memuat hasil ujian...</p> : <div className="table-scroll">
-      <table><thead><tr>
-        <th>Nama Siswa</th>{schoolFilter === "all" && <th>Sekolah</th>}
-        <th>Kelas</th><th>Mata Pelajaran</th><th>Judul Ujian</th><th>Nilai</th>
-        <th>KKM</th><th>Status</th><th>Benar</th><th>Salah</th><th>Kosong</th><th>Waktu Submit</th>
-      </tr></thead><tbody>
-        {visibleResults.map((result) => <tr key={result.resultId}>
-          <td data-label="Nama Siswa">{result.fullName}</td>
-          {schoolFilter === "all" && <td data-label="Sekolah">{result.schoolName}</td>}
-          <td data-label="Kelas">{result.className}</td>
-          <td data-label="Mata Pelajaran">{result.subject}</td>
-          <td data-label="Judul Ujian">{result.examTitle}</td>
-          <td data-label="Nilai">{result.score}</td><td data-label="KKM">{result.kkm}</td>
-          <td data-label="Status">{result.score >= result.kkm ? "Lulus" : "Remedial"}</td>
-          <td data-label="Benar">{result.correctCount}</td><td data-label="Salah">{result.wrongCount}</td>
-          <td data-label="Kosong">{result.unansweredCount}</td>
-          <td data-label="Waktu Submit">{result.submittedAt ? new Date(result.submittedAt).toLocaleString("id-ID") : "—"}</td>
-        </tr>)}
-        {!visibleResults.length && !loading && <tr><td colSpan={schoolFilter === "all" ? 12 : 11}>Belum ada hasil ujian.</td></tr>}
-      </tbody></table>
+    {loading
+      ? <section className="panel results-empty-state"><span className="loading-mark">▤</span><p>Memuat ujian dan hasil...</p></section>
+      : !examFilter ? <section className="panel exam-picker-panel">
+        <header className="exam-picker-heading">
+          <div><span>REKAP NILAI</span><h2>Pilih Ujian</h2><p>Pilih ujian dari sekolah ini untuk melihat rekap nilainya.</p></div>
+          <strong>{exams.length} ujian</strong>
+        </header>
+        <label className="exam-picker-search">Cari Judul Ujian
+          <input
+            type="search"
+            value={examSearch}
+            onChange={(event) => setExamSearch(event.target.value)}
+            placeholder="Cari judul atau mata pelajaran"
+          />
+        </label>
+        {visibleExamCards.length
+          ? <div className="exam-picker-grid">{visibleExamCards.map((exam) => {
+            const resultCount = results.filter((result) => result.examId === exam.id).length;
+            return <article className="exam-picker-card" key={exam.id}>
+              <header><StatusBadge variant="neutral">{exam.status}</StatusBadge><span>{resultCount} hasil tersimpan</span></header>
+              <h3>{exam.title}</h3>
+              <dl>
+                <div><dt>Mata Pelajaran</dt><dd>{exam.subject || "—"}</dd></div>
+                <div><dt>Kelas Tujuan</dt><dd>{exam.classes?.join(", ") || "—"}</dd></div>
+              </dl>
+              <button className="primary" type="button" onClick={() => {
+                setClassFilter("");
+                setSubjectFilter("");
+                setExamFilter(exam.id);
+              }}>Lihat Rekap <span aria-hidden="true">→</span></button>
+            </article>;
+          })}</div>
+          : <div className="results-empty-state">
+            <h3>{exams.length ? "Ujian tidak ditemukan" : "Belum ada ujian"}</h3>
+            <p>{exams.length ? "Ubah kata kunci pencarian." : "Daftar ujian sekolah akan muncul di sini."}</p>
+          </div>}
+      </section>
+      : <>
+        <section className="panel results-filter-panel">
+          <div className="results-filter-heading">
+            <div><span>FILTER LAPORAN</span><h2>Filter Rekap Nilai</h2></div>
+            <div className="results-export-actions">
+              <button className="secondary" type="button" onClick={() => {
+                setExamFilter("");
+                setClassFilter("");
+                setSubjectFilter("");
+              }}>Pilih Ujian Lain</button>
+              <button className="primary" type="button" onClick={exportExcel} disabled={!visibleResults.length}>Export Excel</button>
+              <button className="secondary" type="button" onClick={exportPdf} disabled={!visibleResults.length}>Export PDF</button>
+            </div>
+          </div>
+          <div className="results-filter-grid">
+            <label>Sekolah<select value={schoolFilter} disabled>
+              {schoolOptions.map((school) => <option key={school.id} value={school.id}>{school.name}</option>)}
+            </select></label>
+            <label>Kelas<select value={classFilter} onChange={(event) => setClassFilter(event.target.value)}>
+              <option value="">Semua Kelas</option>
+              {examClassOptions.map((classItem) => <option key={classItem.value} value={classItem.value}>
+                {classItem.name}
+              </option>)}
+            </select></label>
+            <label>Mata Pelajaran<select value={subjectFilter} onChange={(event) => {
+              const nextSubject = event.target.value;
+              setSubjectFilter(nextSubject);
+              if (nextSubject && selectedExam?.subject !== nextSubject) setExamFilter("");
+            }}>
+              <option value="">Semua Mata Pelajaran</option>
+              {subjectOptions.map((subject) => <option key={subject} value={subject}>{subject}</option>)}
+            </select></label>
+            <label>Judul Ujian<select value={examFilter} onChange={(event) => setExamFilter(event.target.value)}>
+              <option value="">Pilih Ujian</option>
+              {examOptions.map((exam) => <option key={exam.id} value={exam.id}>{exam.title}</option>)}
+            </select></label>
+            <label>Urutkan<select value={sortOrder} onChange={(event) => setSortOrder(event.target.value)}>
+              <option value="name-asc">Nama A-Z</option>
+              <option value="name-desc">Nama Z-A</option>
+              <option value="score-desc">Nilai Tertinggi</option>
+              <option value="score-asc">Nilai Terendah</option>
+              <option value="submitted-asc">Selesai Paling Cepat</option>
+              <option value="submitted-desc">Selesai Paling Akhir</option>
+            </select></label>
+          </div>
+        </section>
+
+        {visibleResults.length > 0 && <section className="results-stat-grid" aria-label="Statistik rekap nilai">
+          {[
+            ["Total Hasil Ujian", visibleResults.length, "▤", "teal"],
+            ["Nilai Rata-rata", averageScore, "∑", "blue"],
+            ["Jumlah Lulus", passingCount, "✓", "green"],
+            ["Jumlah Remedial", remedialCount, "↻", "amber"],
+          ].map(([label, value, icon, tone]) => <article className={`results-stat-card ${tone}`} key={label}>
+            <span aria-hidden="true">{icon}</span><div><small>{label}</small><strong>{value}</strong></div>
+          </article>)}
+        </section>}
+
+        <section className="panel results-table-panel">
+          <header className="results-table-heading">
+            <div><span>HASIL TERSARING · {selectedExam?.title ?? ""}</span><h2>Daftar Hasil Ujian</h2></div>
+            <strong>{visibleResults.length} hasil</strong>
+          </header>
+          {visibleResults.length ? <div className="table-scroll results-table-scroll">
+            <table><thead><tr>
+              <th>No</th><th>Nama Siswa</th><th>Kelas</th><th>Mata Pelajaran</th>
+              <th>Judul Ujian</th><th>Nilai</th><th>Status</th><th>Aksi</th>
+            </tr></thead><tbody>
+              {visibleResults.map((result, index) => {
+                const passed = Number(result.score) >= Number(result.kkm);
+                return <tr key={result.resultId}>
+                  <td data-label="No">{index + 1}</td>
+                  <td data-label="Nama Siswa"><strong>{result.fullName}</strong></td>
+                  <td data-label="Kelas">{result.className}</td>
+                  <td data-label="Mata Pelajaran">{result.subject}</td>
+                  <td data-label="Judul Ujian">{result.examTitle}</td>
+                  <td data-label="Nilai"><strong className="result-score">{result.score}</strong></td>
+                  <td data-label="Status"><StatusBadge variant={passed ? "active" : "remedial"}>{passed ? "Lulus" : "Remedial"}</StatusBadge></td>
+                  <td data-label="Aksi"><button className="secondary" type="button" onClick={() => setSelectedResult(result)}>Lihat Detail</button></td>
+                </tr>;
+              })}
+            </tbody></table>
+          </div> : <div className="results-empty-state">
+            <span className="loading-mark">▤</span>
+            <h3>{results.length ? "Belum ada hasil untuk ujian ini" : "Belum ada hasil ujian"}</h3>
+            <p>Data akan muncul setelah siswa mengerjakan ujian yang dipilih.</p>
+          </div>}
+        </section>
+      </>}
+
+    {selectedResult && <div className="modal-backdrop" onMouseDown={(event) => {
+      if (event.target === event.currentTarget) setSelectedResult(null);
+    }}>
+      <section className="modal-card result-detail-modal" role="dialog" aria-modal="true" aria-labelledby="result-detail-title">
+        <header><div><span>DETAIL NILAI · READ ONLY</span><h2 id="result-detail-title">{selectedResult.fullName}</h2></div>
+          <button type="button" aria-label="Tutup detail" onClick={() => setSelectedResult(null)}>×</button></header>
+        <div className="result-detail-summary">
+          <strong>{selectedResult.score}</strong>
+          <StatusBadge variant={Number(selectedResult.score) >= Number(selectedResult.kkm) ? "active" : "remedial"}>
+            {Number(selectedResult.score) >= Number(selectedResult.kkm) ? "Lulus" : "Remedial"}
+          </StatusBadge>
+        </div>
+        <dl className="result-detail-grid">
+          {[
+            ["Sekolah", selectedResult.schoolName],
+            ["Kelas", selectedResult.className],
+            ["Mata Pelajaran", selectedResult.subject],
+            ["Judul Ujian", selectedResult.examTitle],
+            ["Nilai Akhir", selectedResult.score],
+            ["KKM", selectedResult.kkm],
+            ["Jumlah Benar", selectedResult.correctCount],
+            ["Jumlah Salah", selectedResult.wrongCount],
+            ["Jumlah Kosong", selectedResult.unansweredCount],
+            ["Waktu Submit", selectedResult.submittedAt
+              ? new Date(selectedResult.submittedAt).toLocaleString("id-ID")
+              : "—"],
+          ].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value ?? "—"}</dd></div>)}
+        </dl>
+        <footer><button className="secondary" type="button" onClick={() => setSelectedResult(null)}>Tutup</button></footer>
+      </section>
     </div>}
   </section>;
 }
@@ -1386,12 +1792,13 @@ export default function App({ basePath = "", initialUser = null, onLogout: onGlo
   const [authError, setAuthError] = useState("");
   const [schools, setSchools] = useState([]);
   const [selectedSchoolId, setSelectedSchoolId] = useState("");
-  const [scopeLoading, setScopeLoading] = useState(false);
+  const [scopeLoading, setScopeLoading] = useState(() => initialUser?.role === "super_admin");
   const [scopeError, setScopeError] = useState("");
   const browserPath = window.location.pathname;
   const path = basePath && browserPath.startsWith(`${basePath}/`)
     ? browserPath.slice(basePath.length)
     : basePath && browserPath === basePath ? "/" : browserPath;
+  const isPlatformAdmin = auth.user?.role === "super_admin";
   useEffect(() => {
     if (initialUser) {
       setAuth({ loading: false, user: initialUser });
@@ -1399,7 +1806,12 @@ export default function App({ basePath = "", initialUser = null, onLogout: onGlo
     }
     let active = true;
     adminApi.session()
-      .then(({ user }) => { if (active) setAuth({ loading: false, user: ["admin", "super_admin"].includes(user?.role) ? user : null }); })
+      .then(({ user }) => {
+        if (!active) return;
+        const authorizedUser = ["admin", "super_admin"].includes(user?.role) ? user : null;
+        if (authorizedUser?.role === "super_admin") setScopeLoading(true);
+        setAuth({ loading: false, user: authorizedUser });
+      })
       .catch((error) => { if (active) { setAuth({ loading: false, user: null }); if (error.message !== "Silakan masuk untuk melanjutkan." && error.message !== "Sesi masuk tidak valid atau telah berakhir.") setAuthError(error.message); } });
     return () => { active = false; };
   }, [initialUser]);
@@ -1409,28 +1821,35 @@ export default function App({ basePath = "", initialUser = null, onLogout: onGlo
       setSchools([]);
       setSelectedSchoolId("");
       setScopeError("");
+      setScopeLoading(false);
       return undefined;
     }
-    if (auth.user.schoolId) {
+    if (!isPlatformAdmin && auth.user.schoolId) {
       setAdminSchoolId(auth.user.schoolId);
       setSchools([{ id: auth.user.schoolId, name: auth.user.schoolName ?? "Sekolah" }]);
       setSelectedSchoolId(auth.user.schoolId);
       setScopeError("");
+      setScopeLoading(false);
       return undefined;
     }
     let active = true;
+    setAdminSchoolId("");
+    setSelectedSchoolId("");
     setScopeLoading(true);
     setScopeError("");
     adminApi.schools()
       .then(({ schools: values }) => {
         if (!active) return;
-        const preferredId = localStorage.getItem("nsolve-admin-school");
-        const selected = values.find((school) => school.id === preferredId) ?? values[0];
         setSchools(values);
-        if (!selected) {
+        if (!values.length) {
           setScopeError("Belum ada sekolah yang dapat dikelola.");
           return;
         }
+        if (isPlatformAdmin && schoolScopedPaths.has(path)) return;
+        const preferredId = localStorage.getItem("nsolve-admin-school");
+        const preferred = values.find((school) =>
+          school.id === preferredId && school.isActive !== false);
+        const selected = preferred ?? values.find((school) => school.isActive !== false) ?? values[0];
         setAdminSchoolId(selected.id);
         setSelectedSchoolId(selected.id);
         localStorage.setItem("nsolve-admin-school", selected.id);
@@ -1438,7 +1857,7 @@ export default function App({ basePath = "", initialUser = null, onLogout: onGlo
       .catch((requestError) => { if (active) setScopeError(requestError.message); })
       .finally(() => { if (active) setScopeLoading(false); });
     return () => { active = false; };
-  }, [auth.user]);
+  }, [auth.user, isPlatformAdmin, path]);
   async function login(credentials) {
     const { user } = await adminApi.login(credentials);
     if (!["admin", "super_admin"].includes(user.role)) throw new Error("Akun ini tidak memiliki akses Admin.");
@@ -1461,21 +1880,19 @@ export default function App({ basePath = "", initialUser = null, onLogout: onGlo
   }
   if (auth.loading) return <main className="loading">Memeriksa sesi...</main>;
   if (!auth.user) return <><Login onLogin={login} /><Alert error={authError} /></>;
-  if (!auth.user.schoolId && scopeLoading) {
+  if (isPlatformAdmin && scopeLoading) {
     return <main className="loading">{scopeError || "Memuat daftar sekolah..."}</main>;
   }
 
   const activeSchool = schools.find((school) => school.id === selectedSchoolId);
-  const isPlatformAdmin = auth.user.role === "super_admin";
-  const currentPath = isPlatformAdmin && !selectedSchoolId
-    ? "/sekolah"
-    : pathTitles[path] ? path : "/";
+  const currentPath = pathTitles[path] ? path : "/";
+  const showSchoolPicker = isPlatformAdmin &&
+    schoolScopedPaths.has(path) && !selectedSchoolId;
   let page;
-  if (isPlatformAdmin && !selectedSchoolId) page = <SchoolsPage
+  if (showSchoolPicker) page = <SchoolPickerPage
     schools={schools}
-    selectedSchoolId={selectedSchoolId}
-    onSchoolsChange={setSchools}
-    onSchoolChange={changeSchool}
+    onSelect={changeSchool}
+    error={scopeError}
   />;
   else if (path === "/sekolah" && isPlatformAdmin) page = <SchoolsPage
     schools={schools}
@@ -1487,7 +1904,11 @@ export default function App({ basePath = "", initialUser = null, onLogout: onGlo
   else if (path === "/guru") page = <UserPage role="teacher" title="Data Guru" currentUser={auth.user} schoolName={activeSchool?.name ?? auth.user.schoolName} />;
   else if (path === "/admin") page = <UserPage role="admin" title="Data Admin" currentUser={auth.user} schoolName={activeSchool?.name ?? auth.user.schoolName} />;
   else if (path === "/pengajuan-sekolah" && isPlatformAdmin) page = <SchoolApplicationsPage />;
-  else if (path === "/kelas") page = <ClassesPage />;
+  else if (path === "/kelas") page = <ClassesPage
+    user={auth.user}
+    isPlatformAdmin={isPlatformAdmin}
+    selectedSchoolId={selectedSchoolId}
+  />;
   else if (path === "/mapel") page = <SubjectsPage />;
   else if (path === "/ujian") page = <ExamsPage />;
   else if (path === "/nilai") page = <ResultsPage
@@ -1504,11 +1925,16 @@ export default function App({ basePath = "", initialUser = null, onLogout: onGlo
   return <Shell
     user={auth.user}
     path={currentPath}
+    pageTitle={showSchoolPicker ? "Pilih Sekolah" : undefined}
+    pageDescription={showSchoolPicker
+      ? "Pilih sekolah untuk melihat dan mengelola data."
+      : path === "/nilai" ? "Pantau dan kelola rekap hasil ujian siswa." : undefined}
     onLogout={logout}
     schools={schools}
     selectedSchoolId={selectedSchoolId}
     onSchoolChange={changeSchool}
     isPlatformAdmin={isPlatformAdmin}
+    showSchoolSwitch={Boolean(selectedSchoolId && schoolScopedPaths.has(path))}
     basePath={basePath}
   ><div key={selectedSchoolId}>{page}</div></Shell>;
 }

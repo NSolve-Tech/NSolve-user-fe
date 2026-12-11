@@ -68,7 +68,13 @@ export const adminApi = {
   deleteSchool: (id) => request(
     `/api/admin/schools/${encodeURIComponent(id)}`, { method: "DELETE" },
   ),
-  users: (role) => request(`/api/admin/users${role ? `?role=${role}` : ""}`),
+  users: (role, schoolId) => {
+    const params = new URLSearchParams();
+    if (role) params.set("role", role);
+    if (schoolId) params.set("schoolId", schoolId);
+    const query = params.toString();
+    return request(`/api/admin/users${query ? `?${query}` : ""}`);
+  },
   createUser: (body) => request("/api/admin/users", { method: "POST", body }),
   resetPassword: (id, body) => request(
     `/api/admin/users/${encodeURIComponent(id)}/reset-password`,
@@ -82,17 +88,23 @@ export const adminApi = {
   classes: (schoolId) => request(
     `/api/admin/classes${schoolId ? `?schoolId=${encodeURIComponent(schoolId)}` : ""}`,
   ),
-  saveClass: (id, body) => request(`/api/admin/classes${id ? `/${encodeURIComponent(id)}` : ""}`, {
-    method: id ? "PUT" : "POST", body,
-  }),
+  saveClass: (id, body, schoolId) => {
+    const query = schoolId ? `?schoolId=${encodeURIComponent(schoolId)}` : "";
+    return request(`/api/admin/classes${id ? `/${encodeURIComponent(id)}` : ""}${query}`, {
+      method: id ? "PUT" : "POST", body,
+    });
+  },
   saveClasses: (classes) => request("/api/admin/classes/bulk", {
     method: "POST", body: { classes },
   }),
-  setClassActive: (id, isActive) => request(
-    `/api/admin/classes/${encodeURIComponent(id)}/status`,
+  setClassActive: (id, isActive, schoolId) => request(
+    `/api/admin/classes/${encodeURIComponent(id)}/status${schoolId ? `?schoolId=${encodeURIComponent(schoolId)}` : ""}`,
     { method: "PATCH", body: { isActive } },
   ),
-  deleteClass: (id) => request(`/api/admin/classes/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  deleteClass: (id, schoolId) => request(
+    `/api/admin/classes/${encodeURIComponent(id)}${schoolId ? `?schoolId=${encodeURIComponent(schoolId)}` : ""}`,
+    { method: "DELETE" },
+  ),
   subjects: () => request("/api/admin/subjects"),
   saveSubject: (id, body) => request(`/api/admin/subjects${id ? `/${encodeURIComponent(id)}` : ""}`, {
     method: id ? "PUT" : "POST", body,
