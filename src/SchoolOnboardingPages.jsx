@@ -84,7 +84,7 @@ export function SchoolApplicationPage() {
       <label>Jenjang pendidikan
         <select value={values.educationLevel} onChange={(event) => update("educationLevel", event.target.value)} required>
           <option value="">Pilih jenjang</option>
-          {["SD", "MI", "SMP", "MTs", "SMA", "MA", "SMK", "Perguruan Tinggi", "Lainnya"].map((item) => <option key={item}>{item}</option>)}
+          {["SD", "MI", "SMP", "MTS", "SMA", "MA", "SMK", "Perguruan Tinggi", "Lainnya"].map((item) => <option key={item}>{item}</option>)}
         </select>
       </label>
       <label>Alamat sekolah
